@@ -79,9 +79,13 @@ function roadMap(idx){
  })
  map.wrapT=T.RepeatWrapping;return map
 }
-function orient(g,f){
- const pitch=Math.atan(f.grade)
- g.rotation.set(pitch,Math.atan2(-f.rz,f.rx),Math.atan(f.bank*Math.cos(pitch)),'YXZ')
+// Rotate the road slopes into the kart's heading. Pitch and roll keep the
+// wheels on the surface without letting the bank change the horizontal yaw.
+function orient(g,f,heading=0){
+ const cos=Math.cos(heading),sin=Math.sin(heading)
+ const pitch=Math.atan(f.grade*cos+f.bank*sin)
+ const bank=f.bank*cos-f.grade*sin
+ g.rotation.set(pitch,-Math.atan2(f.rz,f.rx)-heading,Math.atan(bank*Math.cos(pitch)),'YXZ')
  return g
 }
 function surface(g,track,a,b,h,map,repeat,base=white,endH=h){
@@ -323,11 +327,89 @@ function tumble(m,c,f,reduced){
  m.body.position.y+=size
 }
 
+// A small, camera-local 3D cockpit keeps the rim and gloves clear of the
+// ground and nearby vehicles. Build it only on the first switch to this view.
+function cockpit(camera,id){
+ const root=group(camera),chassis=group(root),color=tint(id)
+ const rubber=0x151924,metal=0x8795aa
+ smooth(chassis,color,0,-1.15,-1.88,1.42,.51,1.22,.15)
+ smooth(chassis,navy,0,-1.08,-1.97,.47,.405,1.08,.1)
+ for(const s of [-1,1]){
+  box(chassis,white,s*.259,-.887,-1.96,.042,.037,.94)
+  smooth(chassis,color,s*.58,-1.06,-1.52,.29,.39,.92,.11)
+  cyl(chassis,metal,s*.74,-1.06,-1.64,.052,.58,PI/2)
+ }
+ smooth(chassis,metal,0,-.73,-1.46,.68,.29,.22,.06)
+ smooth(chassis,navy,0,-.73,-1.42,.657,.286,.22,.055)
+ smooth(chassis,0x070d1c,0,-.631,-1.302,.51,.083,.03,.014)
+ bake(chassis)
+ const leds=group(root)
+ for(let i=0;i<9;i++)box(leds,i<5?0x38ffcd:i<7?0xffdd31:0xff542e,(i-4)*.053,-.626,-1.281,.042,.034,.009)
+ const strip=bake(leds)
+ strip.material.dispose()
+ strip.material=new T.MeshBasicMaterial({vertexColors:true})
+ const tyres=[-1,1].map(s=>{
+  const tire=group(root,s*1.06,-1.1,-1.64)
+  cyl(tire,rubber,0,0,0,.425,.49,PI/2,36)
+  for(const j of [-1,1]){
+   cyl(tire,0x303544,j*.12,0,0,.428,.024,PI/2,36)
+   cyl(tire,0x090e19,j*.244,0,0,.424,.024,PI/2,36,.397)
+  }
+  cyl(tire,metal,-s*.26,0,0,.292,.035,PI/2,24)
+  cyl(tire,gold,-s*.28,0,0,.156,.037,PI/2,16)
+  bake(tire)
+  return tire
+ })
+ const column=group(root,0,-.64,-1.1),wheel=group(column)
+ column.rotation.x=-.29
+ put(wheel,new T.TorusGeometry(.32,.044,12,60),rubber)
+ put(wheel,new T.TorusGeometry(.32,.046,12,6,.166),gold,0,0,0,0,0,PI/2-.083)
+ box(wheel,metal,0,-.148,-.01,.091,.3,.032)
+ for(const s of [-1,1]){
+  box(wheel,metal,s*.157,0,0,.30,.082,.035)
+  box(wheel,rubber,s*.164,0,.021,.108,.042,.014)
+  sphere(wheel,s<0?0xff5035:0x29fff0,s*.148,0,.035,.026)
+  // Padded racing gloves, thumb inside the rim and cuff over the sleeve.
+  const hand=group(wheel,s*.323,0,.008)
+  hand.rotation.z=s*.13
+  smooth(hand,rubber,0,0,0,.163,.21,.148,.058)
+  smooth(hand,color,s*.015,.018,.042,.153,.176,.103,.048)
+  for(let j=0;j<3;j++)smooth(hand,white,s*.035,.042-j*.033,.095,.073,.014,.009,.004)
+  sphere(hand,navy,-s*.059,.006,.065,.054,.87,1.44,.86).rotation.z=s*.5
+  cyl(hand,rubber,0,-.12,.022,.086,.072,0,16)
+  cyl(hand,white,0,-.143,.022,.087,.021,0,16)
+ }
+ cyl(wheel,navy,0,0,.027,.11,.065,0,12).rotation.x=PI/2
+ cyl(wheel,color,0,0,.068,.078,.017,0,12).rotation.x=PI/2
+ for(let i=-1;i<=1;i++)box(wheel,white,i*.028,0,.079,.014,.074,.006,0,-.28)
+ bake(wheel)
+ // The sleeve ends follow the moving grips while the shoulders stay fixed.
+ const arms=[-1,1].map(s=>{
+  const sleeve=cyl(root,navy,0,0,0,.109,1,0,16,.081)
+  return {s,sleeve,elbow:V(s*.64,-1.06,-.5)}
+ })
+ const wrist=V(),up=V(0,1,0)
+ return {root,update(c,bounce){
+  const f=Math.tan(camera.fov*PI/360)/.75
+  root.scale.set(.36*f,.36*f,.36)
+  root.position.y=-bounce*.066
+  wheel.rotation.z=-c.turn*.83
+  for(const tire of tyres)tire.rotation.y=-c.turn*.27
+  for(const {s,sleeve,elbow} of arms){
+   wrist.set(s*.338,-.14,.03).applyQuaternion(wheel.quaternion).applyQuaternion(column.quaternion).add(column.position)
+   sleeve.position.lerpVectors(elbow,wrist,.5)
+   sleeve.scale.y=wrist.sub(elbow).length()
+   sleeve.quaternion.setFromUnitVectors(up,wrist.normalize())
+  }
+  strip.geometry.setDrawRange(0,36*clamp(Math.round(c.v/4.6),0,9))
+ }}
+}
+
 export function renderer(canvas){
  const gl=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false})
  gl.outputColorSpace=T.SRGBColorSpace
  const camera=new T.PerspectiveCamera(62,1,.12,550)
- let scene,objects,track,cars,ratio=1,previous=0,scaleTime=0,seenFrames=0,rig,markers
+ let scene,objects,track,cars,ratio=1,previous=0,scaleTime=0,seenFrames=0,rig,markers,interior
  const reduced=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
  function resize(){
   const w=canvas.clientWidth||innerWidth,h=canvas.clientHeight||innerHeight
@@ -337,6 +419,7 @@ export function renderer(canvas){
  function clear(){
   if(!scene)return
   scene.traverse(m=>{m.geometry?.dispose();m.material?.map?.dispose();m.material?.dispose();m.shadow?.dispose()})
+  interior?.root.removeFromParent();interior=null;camera.removeFromParent()
   scene=null;cars=null
  }
  function load(route,ids,withQuiz=false){
@@ -376,7 +459,7 @@ export function renderer(canvas){
   cars=new Map(ids.map(id=>[id,kart(scene,id,shadow)]))
   previous=0;scaleTime=0;seenFrames=0;ratio=1;rig=null;resize()
  }
- function draw(list,player,t,now){
+ function draw(list,player,t,now,firstPerson=false){
   const dt=previous?Math.min(.1,(now-previous)/1000):.017;previous=now
   if(dt<.1){seenFrames++;scaleTime+=dt}
   if(scaleTime>=2){
@@ -387,15 +470,20 @@ export function renderer(canvas){
   }
   for(const update of objects)update(t)
   const c=list.find(c=>c.id===player)||list[0]
+  const driver=firstPerson&&!c.fall
+  if(driver&&!interior){
+   scene.add(camera);interior=cockpit(camera,player)
+  }
+  if(interior)interior.root.visible=driver
   for(const [index,marker] of markers.entries())marker.visible=c.quiz>=0&&c.quiz<quizCount&&c.quiz%gates.length===index
   for(const o of list){
    const m=cars.get(o.id);if(!m)continue
    const d=gap(o.s,c.s,track.len)
-   m.root.visible=d>-1.65&&d<152&&(o.active||t<.45||o.id===player)&&(!o.wait||o.id===player)
+   m.root.visible=(driver?o.id!==player&&Math.abs(d)<152:d>-1.65&&d<152)&&(o.active||t<.45||o.id===player)&&(!o.wait||o.id===player)
    if(!m.root.visible)continue
    const f=track.frame(o.s,o.x)
    m.root.position.set(f.x,f.y,f.z)
-   orient(m.root,f)
+   orient(m.root,f,o.heading)
    if(o.fall>0){tumble(m,o,f,reduced);continue}
    m.shade.visible=true
    m.body.scale.setScalar(1)
@@ -404,9 +492,9 @@ export function renderer(canvas){
    const localUp=V(0,height,0).applyQuaternion(m.root.quaternion.clone().invert())
    m.body.position.copy(localUp)
    m.body.position.y+=.018+.01*Math.sin(t*31+o.id)-.115*Math.sin(PI*o.land/.28)
-   m.body.rotation.y=-o.heading-o.turn*.072-o.driftDir*Math.min(.33,o.drift*1.9)
-   m.body.rotation.z=o.turn*.072+(o.hit?.065*Math.sin(t*37):0)-clamp(height,0,1)*Math.atan(f.bank)
-   m.body.rotation.x=ramp?.17:o.jump?clamp(height*.95,0,1)*(Math.atan2(o.vy,Math.max(17,o.v))*.74-Math.atan(f.grade)):.025*(o.boost>0)
+   m.body.rotation.y=-o.driftDir*Math.min(.33,o.drift*1.9)
+   m.body.rotation.z=o.turn*.072+(o.hit?.065*Math.sin(t*37):0)-clamp(height,0,1)*m.root.rotation.z
+   m.body.rotation.x=ramp?.17:o.jump?clamp(height*.95,0,1)*(Math.atan2(o.vy,Math.max(17,o.v))*.74-m.root.rotation.x):.025*(o.boost>0)
    m.jet.visible=o.boost>.01;m.sparks.visible=(o.drift>0||o.hit>0)&&!height;m.sparks.position.z=Math.sin(47*t)*.28
    m.sparkColor.color.set([0xff9b28,0x3cfcff,0xf478ff,0xff3269][driftLevel(o.drift)])
    m.ring.visible=o.cool>4.45;m.ring.scale.setScalar(1+Math.max(0,5-o.cool)*24)
@@ -418,34 +506,50 @@ export function renderer(canvas){
   const lookDown=ease(elapsed,0,.55)*(1-rejoin)
   const lane=c.x*(1-rejoin)
   const here=track.frame(c.s,lane),fast=clamp(c.v/40,0,1.08)
-  const lead=10+fast*6,future=track.frame(c.s+lead,lane*.87)
-  const approach=track.frame(c.s+6,lane)
+  // Smooth the actual world heading across the ±π seam. While the player
+  // drives straight the course can turn entirely away from the camera.
+  const roadYaw=Math.atan2(here.rz,here.rx),yaw=roadYaw+c.heading
   if(rig?.falling&&!falling)rig=null
-  rig??={x:c.x,lean:0,pitch:here.grade,lift:0,k:0,steer:0}
+  rig??={yaw,lean:0,pitch:here.grade,lift:0}
   rig.falling=falling
   const damp=(key,target,speed)=>rig[key]+=(target-rig[key])*(1-Math.exp(-speed*dt))
-  damp('x',lane,11)
-  damp('lean',reduced?0:Math.atan(here.bank)*.38+c.turn*.037,6)
+  const diff=yaw-rig.yaw
+  if(driver)rig.yaw=yaw
+  else damp('yaw',rig.yaw+Math.atan2(Math.sin(diff),Math.cos(diff)),12)
+  const dx=Math.sin(rig.yaw),dz=-Math.cos(rig.yaw)
+  const along=Math.cos(rig.yaw-roadYaw),across=Math.sin(rig.yaw-roadYaw)
+  const grade=here.grade*along+here.bank*across,bank=here.bank*along-here.grade*across
+  // Only sample elevation ahead and behind, along the direction of travel.
+  const ground=d=>track.frame(c.s+d*along/Math.max(.55,1-here.k*lane),clamp(lane+d*across,-HALF,HALF)).y
+  damp('lean',reduced?0:Math.atan(bank)*.38+c.turn*.037,6)
   damp('lift',jumpY(c)*.72+rampHeight(track,c)*.55,12)
-  damp('pitch',here.grade*.62+approach.grade*.38,13)
-  damp('k',clamp(approach.k,-.04,.04),7)
-  damp('steer',c.heading*.55+c.turn*.055,9)
-  const back=7.2+.53*fast,offset=clamp((rig.x-lane)*.72-back*rig.steer*.5+rig.k*19,-1.65,1.65)
+  damp('pitch',grade*.62+(ground(6)-here.y)/6*.38,13)
+  const back=7.2+.53*fast,lead=10+fast*6
   const bounce=reduced?0:(c.hit?.028*Math.sin(now*.18):0)-.16*Math.sin(PI*c.land/.28)
-  const up=3.62+fast*.43+rig.lift+bounce+lookDown*(reduced?1.7:4.4)
-  const height=Math.max(here.y+up-back*rig.pitch,track.frame(c.s-back,lane).y+2.25)
-  camera.position.set(here.x-back*here.rz+offset*here.rx,height,here.z+back*here.rx+offset*here.rz)
-  const leadX=rig.steer*lead*.42
-  const eyeY=here.y+1.25+rig.lift*.68+lead*rig.pitch*.47+(future.y-here.y)*.53
-  const aim=V(future.x+here.rx*leadX,eyeY,future.z+here.rz*leadX)
-  if(falling){
-   const side=Math.sign(c.x),down=Math.min(7,elapsed*elapsed*7)
-   const edge=track.frame(c.s+3,side*(HALF+3))
-   aim.lerp(V(edge.x,Math.max(.3,here.y+1.25-down),edge.z),lookDown)
+  if(driver){
+   const lift=jumpY(c)+rampHeight(track,c)
+   const eye=here.y+2.09+lift+bounce*.55
+   const slope=(ground(lead)-here.y)/lead
+   const pitch=clamp(rig.pitch*.48+slope*.52-.12-lift*.69/lead,-.64,.32)
+   camera.position.set(here.x+dx*.18,eye,here.z+dz*.18)
+   camera.rotation.set(Math.atan(pitch),-rig.yaw,rig.lean,'YXZ')
+  }else{
+   const up=3.62+fast*.43+rig.lift+bounce+lookDown*(reduced?1.7:4.4)
+   const height=Math.max(here.y+up-back*rig.pitch,ground(-back)+2.25)
+   camera.position.set(here.x-back*dx,height,here.z-back*dz)
+   const eyeY=here.y+1.25+rig.lift*.68+lead*rig.pitch*.47+(ground(lead)-here.y)*.53
+   const aim=V(here.x+lead*dx,eyeY,here.z+lead*dz)
+   if(falling){
+    const side=Math.sign(c.x),down=Math.min(7,elapsed*elapsed*7)
+    const edge=track.frame(c.s+3,side*(HALF+3))
+    aim.lerp(V(edge.x,Math.max(.3,here.y+1.25-down),edge.z),lookDown)
+   }
+   camera.lookAt(aim)
+   camera.rotateZ(rig.lean)
   }
-  camera.lookAt(aim)
-  camera.rotateZ(rig.lean)
-  camera.fov+=((reduced?66:57+fast*13+(c.boost?6:0))-camera.fov)*(1-Math.exp(-dt*6))
+  const fov=driver?(reduced?74:67+fast*10+(c.boost?5:0)):(reduced?66:57+fast*13+(c.boost?6:0))
+  camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*6))
+  if(driver)interior.update(c,bounce)
   camera.updateProjectionMatrix();gl.render(scene,camera)
  }
  window.addEventListener('resize',resize)

@@ -6,7 +6,9 @@ Kjør skolecupen mot elleve robotførere. Hvert løp tar tre minutter. Velg **St
 
 Bilen gir gass selv. Styr med ← og →, brems med ↓ og bruk ↑ for å få ekstra fart. Hold mellomrom i svingen og slipp når sladden er ladet. Shift skyver andre biler unna. Trykk Esc for pause.
 
-Pass på kanten! Når mer enn halve bilen er utenfor, faller den av. Etter to sekunder fortsetter den fra midten av veien der den kjørte ut.
+Du styrer gjennom hver sving. Slipper du styretastene, holder bilen kursen. Når mer enn halve bilen er utenfor, faller den av. Etter to sekunder fortsetter den fra midten av veien der den kjørte ut.
+
+Velg **Førersete** eller **Bak bilen** på startsiden og bruk C for å bytte mens du kjører. Du kan også [starte med førervisning](https://hrafnir.github.io/friminutt-gp-solo/?kamera=1).
 
 Hver elev kjører sitt eget løp. Du trenger ingen konto, spillkode eller felles nettverk. Når siden er lastet, foregår alt i nettleseren. Spillet lagrer språkvalg og egne rekorder lokalt på enheten.
 

@@ -3,6 +3,7 @@ import {renderer} from './world.js'
 import {sound,toggle,isOn} from './sound.js'
 import {raceMap} from './map.js'
 import {createQuizUI} from './quiz-ui.js'
+import {firstPerson,mountCamera} from './camera.js'
 
 const $=s=>document.querySelector(s),app=$('#app')
 const bind=(sel,fn)=>{$(sel).onclick=fn}
@@ -26,7 +27,10 @@ export function raceView(room,language,pause,resetKeys,answer){
  layer=raceMap($('.mini'),route,true)
  bind('#pause',pause);bind('#mute',()=>{$('#mute').textContent=toggle()?'Lyd på':'Lyd av'})
  if(room.quiz)quizUI=createQuizUI($('#hud'),language,answer)
- try{world=renderer($('#drive'));world.load(route,room.players.map(p=>p.id),room.quiz)}
+ try{
+  world=renderer($('#drive'));world.load(route,room.players.map(p=>p.id),room.quiz)
+  mountCamera($('.hudBtn'),true)
+ }
  catch(error){
   console.warn(error);world?.dispose();world=null
   $('#drive').hidden=true;$('.mini').className='map'
@@ -47,7 +51,7 @@ function drive(cars,t,now){
   $('.offtrack').hidden=!falling
  }
  if(falling)$('.offtrack small').textContent='Tilbake om '+Math.ceil(car.fall-1e-8)+' s'
- world?.draw(cars,id,t,now);layer(cars,[id]);sound(car.wait||falling||t<0?null:car)
+ world?.draw(cars,id,t,now,firstPerson);layer(cars,[id]);sound(car.wait||falling||t<0?null:car)
  const order=ranking(cars)
  $('#pos').innerHTML=(order.indexOf(car)+1)+' <span>/ '+cars.length+'</span>'
  $('#vel').textContent=Math.round(car.v*3.6)

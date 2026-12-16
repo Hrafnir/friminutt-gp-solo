@@ -28,14 +28,18 @@ test('Tre sammenhengende høydeprofiler, flatt startfelt og dosering mot innside
  }
 })
 
-test('Styring gir vinkel, grep og retting. Sladd har tre nivåer og kan styres imot',()=>{
+const yaw=(tr,c)=>{
+ const f=tr.frame(c.s)
+ return Math.atan2(f.rz,f.rx)+c.heading
+}
+test('Når du slipper styret beholder bilen den valgte kursen. Sladd kan styres imot',()=>{
  const tr=course(0)
  const c=kart()
  step(c,tr,2,10)
  assert.ok(c.heading>.14&&c.u>2)
- const x=c.x
+ const x=c.x,angle=yaw(tr,c)
  step(c,tr,0,20)
- assert.ok(c.x>x&&Math.abs(c.heading)<.04)
+ assert.ok(c.x>x&&Math.abs(yaw(tr,c)-angle)<1e-6)
  const drift=kart({s:.215*tr.len,x:6})
  step(drift,tr,1|8,16)
  assert.equal(drift.driftDir,-1)
@@ -49,6 +53,24 @@ test('Styring gir vinkel, grep og retting. Sladd har tre nivåer og kan styres i
  assert.deepEqual([0,.48,1,1.65].map(driftLevel),[0,1,2,3])
 })
 
+test('På alle baner går en bil uten rattutslag rett frem til den krysser kanten',()=>{
+ for(let i=0;i<3;i++){
+  const tr={...course(i),hazards:[],pads:[]}
+  for(const key of [0,16,4]){
+   const c=kart(),start=tr.frame(0),angle=yaw(tr,c)
+   for(let n=0;n<1500&&!c.fall;n++){
+    step(c,tr,key)
+    if(c.fall)break
+    const pos=tr.frame(c.s,c.x)
+    assert.ok(Math.abs(Math.sin(yaw(tr,c)-angle))<1e-6)
+    assert.ok(Math.abs((pos.x-start.x)*start.rx+(pos.z-start.z)*start.rz)<.005)
+   }
+   assert.equal(c.fall,2)
+   assert.ok(c.s<.2*tr.len)
+  }
+ }
+})
+
 test('Hopp avhenger av satsfarten og lander på den faktiske bakken på alle ramper',()=>{
  for(let i=0;i<3;i++){
   const tr=course(i)
@@ -56,11 +78,18 @@ test('Hopp avhenger av satsfarten og lander på den faktiske bakken på alle ram
    const lengths=[]
    for(const speed of [27,45]){
     const c=kart({s:pad.s-.01,x:pad.x,v:speed,boost:speed>40?1:0})
+    // Aim at the landing before takeoff. The track cannot turn the kart in the air.
+    const from=tr.frame(c.s,c.x),to=tr.frame(pad.s+speed*1.03)
+    const dx=to.x-from.x,dz=to.z-from.z
+    c.heading=Math.atan2(from.rx*dx+from.rz*dz,from.rz*dx-from.rx*dz)
+    c.u=speed*Math.sin(c.heading)
+    const angle=yaw(tr,c)
     step(c,tr,0)
     assert.ok(c.jump>1)
     let top=0
     for(let n=0;n<100&&c.jump>0;n++){
      step(c,tr,0)
+     assert.ok(Math.abs(Math.sin(yaw(tr,c)-angle))<1e-6)
      top=Math.max(top,c.jump)
     }
     assert.ok(top>3&&top<9)

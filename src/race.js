@@ -1,5 +1,6 @@
 import {CatmullRomCurve3,Vector3} from 'three'
 import {crossGate,waitAtGate} from './quiz.js'
+export {botKey} from './bot.js'
 export const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 export const mod=(v,l)=>(v%l+l)%l
 export const tracks=[
@@ -119,6 +120,29 @@ function fellOff(c){
  return true
 }
 const ghost=c=>c.wait>0||c.fall>0||c.merge>0
+// The track frame is only a coordinate system. Moving between frames must
+// preserve the kart's compass bearing, including when crossing the lap seam.
+export function changeFrame(heading,from,to){
+ const delta=Math.atan2(from.rx*to.rz-from.rz*to.rx,from.rx*to.rx+from.rz*to.rz)
+ const angle=heading-delta
+ return angle>Math.PI?angle-2*Math.PI:angle< -Math.PI?angle+2*Math.PI:angle
+}
+// Project a horizontal, world-space displacement back onto the road. The
+// side coordinate measures distance from its centre, not a steering target.
+function travel(c,track,road,dt,angle,kick,air){
+ const d=c.v*dt/Math.hypot(1,air?0:road.grade)
+ const forward=d*Math.cos(angle),right=d*Math.sin(angle)+kick*dt
+ const x=road.x+road.rz*forward+road.rx*right
+ const z=road.z-road.rx*forward+road.rz*right
+ let ds=forward/Math.max(.38,1-road.k*c.x)
+ let f=track.frame(c.s+ds)
+ ds+=((x-f.x)*f.rz-(z-f.z)*f.rx)/Math.max(.38,1-f.k*c.x)
+ f=track.frame(c.s+ds)
+ c.x=((x-f.x)*f.rx+(z-f.z)*f.rz)/(f.rx*f.rx+f.rz*f.rz)
+ c.heading=changeFrame(c.heading,road,f)
+ c.u=c.v*Math.sin(c.heading)+kick
+ return ds
+}
 export function raceStep(cars,track,t,dt,controls,authoritative=true) {
  const L=track.len
  for(const c of cars){
@@ -135,8 +159,7 @@ export function raceStep(cars,track,t,dt,controls,authoritative=true) {
   if(fellOff(c))continue
   if(c.merge>0)c.merge=Math.max(0,c.merge-dt)
   const key=controls[c.id]
-  // Support restoring a still-open lobby from the previous physics version.
-  c.heading??=0;c.land??=0;c.vy??=0;c.driftDir??=0
+  c.heading??=0;c.land??=0;c.vy??=0;c.driftDir??=0;c.fall??=0;c.merge??=0
   if(key==null&&!c.jump){c.v=Math.max(0,c.v-32*dt);c.u=0;continue}
   if(key!=null)c.active=true
   const steer=Number(!!(key&2))-Number(!!(key&1))
@@ -163,8 +186,7 @@ export function raceStep(cars,track,t,dt,controls,authoritative=true) {
     c.u+=(Math.sign(dx||c.id-o.id))*(2.25-Math.abs(dx))*18*dt
    }
   }
-  // Lock the tail to the chosen side. Countersteering opens the line while
-  // keeping the drift alive. Charge mostly on curves, not along the rails.
+  // A drift remembers the rear slide, but the driver still controls yaw.
   if(key&8&&c.v>13&&!air&&!brake&&!c.hit&&!c.slip){
    if(!c.driftDir&&steer)c.driftDir=steer
    if(c.driftDir)c.drift=Math.min(1.8,c.drift+dt*clamp(.3+bend*c.driftDir*46,.10,1.3))
@@ -172,17 +194,16 @@ export function raceStep(cars,track,t,dt,controls,authoritative=true) {
    if(!(key&8)&&!c.hit&&!brake)c.boost=Math.max(c.boost,[0,.54,.94,1.38][driftLevel(c.drift)])
    c.drift=0;c.driftDir=0
   }
-  const slide=c.driftDir,axis=slide?slide*(steer===slide?1:steer===0?.48:.06):steer
+  const slide=c.driftDir,axis=slide&&steer===-slide?steer*.64:steer
   c.energy=Math.min(100,c.energy+(1.5+c.draft*7+(slide?6:0))*dt)
-  // Steering rack, heading relative to the road and velocity have separate
-  // time constants. On a bend the assist supplies part of the required yaw.
+  // Only the steering keys can turn a moving kart. The rack softens
+  // keyboard taps, and unwinds visually when the driver releases the key.
   const atSpeed=clamp(c.v/32,0,1.3),grip=c.slip?.43:air?.38:1
   c.turn+=(axis-c.turn)*(1-Math.exp(-dt*(axis*c.turn<0?26:axis?17:22)))
-  const bankAssist=clamp(-road.bank*Math.sign(bend),-.12,.22)
-  const yaw=c.turn*(slide?3.55:4.15-atSpeed*.91)*(brake?1.17:1)*clamp(c.v/8,0,1)
-  const escape=clamp(bend*c.v*(.85-bankAssist+(slide?.08:0)),-1.12,1.12)
-  const selfAlign=slide?5.1:steer?8:10.6
-  c.heading=clamp(c.heading+dt*(yaw-escape-selfAlign*c.heading)*grip,-.64,.64)
+  const wheel=steer?steer*Math.max(0,steer*c.turn):0
+  const rotation=wheel*(slide?1.68:1.65-.27*atSpeed)*(brake?1.14:1)*clamp(c.v/9,0,1)*grip*dt
+  const kick=(c.u-c.v*Math.sin(c.heading))*Math.exp(-dt*(slide?5:10)*grip)
+  c.heading+=rotation
   const drag=slide?1.6:Math.abs(c.turn)*1.35
   const downhill=clamp(-road.grade*15,-4.5,6)
   const maxSpeed=brake?7:(c.boost?44:32)+c.draft*2+downhill-drag
@@ -190,19 +211,13 @@ export function raceStep(cars,track,t,dt,controls,authoritative=true) {
    const accel=(c.boost?37:18-6*atSpeed)+downhill*.94
    c.v+=clamp(maxSpeed-c.v,-dt*(brake?37:10),dt*accel)
   }
-  // Grip determines how quickly the back wheels follow the front. Let the
-  // kart pivot into a slide before the rear catches up, then bite on exit.
-  const lateral=c.v*Math.sin(c.heading)*(slide?.85:1)
-  const response=(slide?5.9:steer?14:17)*grip
-  c.u+=(lateral-c.u)*(1-Math.exp(-response*dt))
-  c.x+=c.u*dt
+  const ds=travel(c,track,road,dt,c.heading-rotation*.5,kick,air)
   if(fellOff(c))continue
-  const ds=c.v*dt*Math.cos(c.heading*.78)/clamp(1-bend*c.x*.58,.82,1.18)/Math.hypot(1,air?0:road.grade)
   const landing=track.frame(c.s+ds,c.x)
   if(air){
    c.vy-=gravity(c.v)*dt
    c.jump=Math.max(0,road.y+c.jump+c.vy*dt-landing.y)
-   if(!c.jump){c.land=.28;c.vy=0;c.u*=.78}
+   if(!c.jump){c.land=.28;c.vy=0}
   }
   for(const p of track.pads){
    const d=gap(p.s,c.s,L)
@@ -225,7 +240,10 @@ export function raceStep(cars,track,t,dt,controls,authoritative=true) {
    }
   }
   c.s+=ds
-  if(authoritative&&c.quiz>=0)crossGate(c,L)
+  if(authoritative&&c.quiz>=0){
+   crossGate(c,L)
+   if(c.wait>0)c.heading=changeFrame(c.heading,landing,track.frame(c.s))
+  }
  }
  // Resolve the smaller penetration first. Always yield to the leading axle.
  for(let pass=0;pass<3;pass++)for(let i=0;i<cars.length;i++){
@@ -247,29 +265,13 @@ export function raceStep(cars,track,t,dt,controls,authoritative=true) {
     fellOff(b)
     if(fellOff(a))break
    }else{
+    const before=track.frame(rear.s)
     rear.s-=depth
+    rear.heading=changeFrame(rear.heading,before,track.frame(rear.s))
     rear.v=Math.min(rear.v,front.v+.15)
    }
   }
  }
-}
-export function botKey(c,track,t){
- if(c.wait>0||c.fall>0)return 0
- // Less experienced drivers occasionally take a wider line and steer late.
- const skill=(c.id*7%11)/10
- const bend=track.frame(c.s+10+skill*9).k
- const risk=clamp(Math.sin(t*.32+c.id*7.1)*5-3,0,1)*(1-.6*skill)
- let target=(5.5-2*skill+4.5*risk)*Math.sin(c.id*3+t*(.5+skill*.27))+clamp(bend*108,-4,4)
- for(const pad of track.pads){
-  const d=gap(pad.s,c.s,track.len)
-  if(d>0&&d<13+skill*20&&Math.sin(c.id*1.35+pad.s)<skill-.24)target=pad.x
- }
- const dx=clamp(target,-HALF+.5,HALF-.5)-c.x-(.21+.1*skill-.2*risk)*c.u
- const turn=dx>1?2:dx< -1?1:0
- const slide=skill>.45&&Math.abs(bend)>.014&&bend*dx>0&&Math.abs(dx)>1
- const slow=skill<.65&&Math.abs(bend)>.022+skill*.012&&c.v>21+skill*12
- const push=t>6&&c.energy>38&&Math.cos(c.id*9+t*(.65+skill*.12))>.987
- return turn|(slide?8:0)|(c.energy>77-skill*39&&!slow?16:0)|(push?32:0)|(slow?4:0)
 }
 export function score(cars,previous={},bonus=false){
  const order=ranking(cars)
@@ -286,5 +288,6 @@ export function score(cars,previous={},bonus=false){
 }
 export const fields=['id','s','x','v','u','energy','boost','hit','cool','drift','jump','slip','draft','turn','active','heading','vy','driftDir','land']
 const quizFields=[...fields,'quiz','wait']
-export const pack=cars=>cars.map(c=>(c.quiz>=0?quizFields:fields).map(k=>Math.round((c[k]??0)*100)))
-export const unpack=rows=>rows.map(row=>Object.fromEntries(quizFields.map((k,i)=>[k,(row[i]??(k==='quiz'?-100:0))/100])))
+const fallFields=[...quizFields,'fall','fallHeight','merge']
+export const pack=cars=>cars.map(c=>(c.fall>0||c.merge>0?fallFields:c.quiz>=0?quizFields:fields).map(k=>Math.round((c[k]??0)*100)))
+export const unpack=rows=>rows.map(row=>Object.fromEntries(fallFields.map((k,i)=>[k,(row[i]??(k==='quiz'?-100:0))/100])))

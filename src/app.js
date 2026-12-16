@@ -2,6 +2,7 @@ import {bits,course,tint,tracks} from './race.js'
 import {createCup} from './cup.js'
 import {mountLanguage} from './quiz-ui.js'
 import {raceView} from './view.js'
+import {mountCamera} from './camera.js'
 import {unlock,sound} from './sound.js'
 
 const $=s=>document.querySelector(s),app=$('#app')
@@ -21,10 +22,11 @@ function panel(html){
  return modal
 }
 const keys=`<div class="instructions">
- <p>Bilen gir gass selv. Hold deg på banen! Hvis mer enn halve bilen havner utenfor, mister du to sekunder.</p>
+ <p>Bilen gir gass selv. Du må styre gjennom hver sving. Hvis mer enn halve bilen havner utenfor, mister du to sekunder.</p>
  <div><kbd>← →</kbd> Styr</div><div><kbd>↓</kbd> Brems</div><div><kbd>↑</kbd> Boost</div>
  <div><kbd>Mellomrom</kbd> Hold i svingen og slipp for ekstra fart</div>
  <div><kbd>Shift</kbd> Skyv andre biler unna</div>
+ <div><kbd>C</kbd> Bytt mellom førersetet og kamera bak bilen</div>
  <div><kbd>Esc</kbd> Pause</div></div>`
 function showTracks(){
  const items=tracks.map((track,i)=>{
@@ -46,7 +48,7 @@ function home(){
  cup=null
  const best=Number(read('best'))
  app.innerHTML=`<div class="start">
- <header>${badge}<button class="tool" id="how">Slik spiller du</button></header>
+ <header>${badge}<div class="action" id="preferences"><button class="tool" id="how">Slik spiller du</button></div></header>
  <section><div class="eyebrow">Enspiller &nbsp; / &nbsp; Skolecupen</div>
  <h1>Full <em>fart.</em><br>Friminutt!</h1>
  <p>Tre baner. Elleve rivaler.<br>Hvem vinner skolecupen?</p>
@@ -56,6 +58,7 @@ function home(){
  </section>
  <footer><span><kbd>←</kbd> <kbd>→</kbd> Styr</span><span><kbd>↓</kbd> Brems</span><span><kbd>↑</kbd> Boost</span><span><kbd>Mellomrom</kbd> Sladd</span><span><kbd>Shift</kbd> Skyv</span></footer></div>`
  mountLanguage($('#choose'),language,code=>{language=code;save('lang',code)})
+ mountCamera($('#preferences'))
  $('#cup').onclick=()=>start(null)
  $('#single').onclick=showTracks
  $('#how').onclick=()=>{

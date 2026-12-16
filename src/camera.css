@@ -1,0 +1,29 @@
+.cameraMenu,.cameraSwitch button{display:inline-flex;align-items:center;white-space:nowrap}
+.cameraMenu{gap:2px;border:1px solid #cfe4ff4d;background:#101a2bec;border-radius:24px;padding:3px}
+.cameraMenu button{font:750 14px DM,system-ui,sans-serif;padding:8px 15px;border-radius:21px;color:white}
+.cameraMenu button:hover{background:#31405a}
+.cameraMenu [aria-pressed=true],.cameraMenu [aria-pressed=true]:hover{color:#071728;background:var(--t)}
+#hud .hudBtn{display:flex;align-items:center;gap:7px}
+.cameraSwitch button{gap:7px;padding-block:8px}
+.cameraSwitch kbd{font:800 12px DM,system-ui,sans-serif;border:1px solid #b1c2d98c;border-radius:4px;min-width:18px;text-align:center;color:#dfeaff;padding:1px 4px;box-shadow:none}
+#hud.inSeat .help{display:none}
+#hud.inSeat .charge{bottom:36%}
+#hud.inSeat .speed{min-width:165px;padding:.68em 1.05em}
+#hud.inSeat .mini{width:min(18vw,240px);height:min(12vw,156px)}
+#hud.inSeat .speed .big{font-size:clamp(36px,4vw,74px)}
+@media(max-width:1050px){
+ .cameraSwitch span{display:none}
+ #hud .hudBtn{right:1.8vw;gap:3px}
+ #hud .hudBtn .tool{padding:9px 12px;font-size:13px}
+}
+@media(max-width:725px){
+ .cameraSwitch kbd{display:none}
+ .start header,.wait header{flex-wrap:wrap;gap:9px}
+ header:has(.cameraMenu) .pill{display:none}
+ .cameraMenu button{font-size:13px;padding:7px 11px}
+ #hud .hudBtn{flex-direction:column;top:9px}
+ #hud .hudBtn .tool{padding:6px 9px;font-size:12px}
+ #hud.inSeat .mini{width:28vw;height:19vw}
+ #hud.inSeat .speed{min-width:135px;padding:.45em .8em}
+}
+@media(pointer:coarse){.cameraSwitch kbd{display:none}}

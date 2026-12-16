@@ -1,7 +1,26 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createCup} from '../src/cup.js'
-import {ranking} from '../src/race.js'
+import {botKey,ranking} from '../src/race.js'
+
+// Drive through the same input API as the player. The cup itself supplies
+// steering for the eleven opponents only.
+const drive=cup=>cup.step(botKey(cup.cars[0],cup.track,cup.time))
+
+test('En spiller uten styrekommandoer kjører ut i første sving på alle baner',()=>{
+ for(const index of [0,1,2]){
+  const cup=createCup(index),driver=cup.cars[0]
+  // Exclude pushes and collisions so a fall can only come from our own line.
+  cup.cars.length=1
+  driver.x=0
+  for(let i=0;i<10*60&&!driver.fall;i++){
+   cup.step()
+   assert.equal(driver.turn,0)
+  }
+  assert.ok(driver.s>0&&driver.s<cup.track.len*.22)
+  assert.equal(driver.fall,2)
+ }
+})
 
 test('Tre løp à 180 sekunder med 11 roboter, quiz i løp to og én poengberegning per løp',()=>{
  const cup=createCup()
@@ -19,7 +38,7 @@ test('Tre løp à 180 sekunder med 11 roboter, quiz i løp to og én poengberegn
   const driver=cup.cars[0],answers=['Linda','56',1,'60',0,2]
   let stops=0
   for(let i=0;i<180*60-1;i++){
-   cup.step(0)
+   drive(cup)
    if(driver.wait>0){
     assert.equal(driver.quiz,stops)
     assert.equal(cup.answer(answers[stops++]),true)
@@ -49,7 +68,7 @@ test('Enkeltløp på bane to har quiz med nye forsøk, ti sekunders frist og oms
  assert.equal(cup.no,1)
  assert.equal(cup.quiz,true)
  assert.equal(cup.answer('Linda'),false)
- for(let i=0;i<30*60&&!driver.wait;i++)cup.step()
+ for(let i=0;i<30*60&&!driver.wait;i++)drive(cup)
  assert.equal(driver.wait,10)
  const s=driver.s
  for(let i=0;i<3;i++)assert.equal(cup.answer('feil'),false)
@@ -60,7 +79,7 @@ test('Enkeltløp på bane to har quiz med nye forsøk, ti sekunders frist og oms
  assert.equal(driver.wait,0)
  assert.equal(driver.boost,0)
  assert.equal(driver.quiz,1)
- for(let i=0;i<180*60&&!cup.done;i++)cup.step()
+ for(let i=0;i<180*60&&!cup.done;i++)drive(cup)
  assert.equal(cup.done,true)
  assert.equal(cup.next(),false)
  const newRace=createCup(1)

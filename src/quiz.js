@@ -13,13 +13,14 @@ export function crossGate(car,length){
  const point=length*(Math.floor(car.quiz/gates.length)+gates[car.quiz%gates.length])
  if(car.s<point)return
  Object.assign(car,{s:point,wait:quizDuration,v:0,u:0,vy:0,jump:0,land:0,turn:0,
-  heading:0,boost:0,draft:0,drift:0,driftDir:0,hit:0,slip:0})
+  boost:0,draft:0,drift:0,driftDir:0,hit:0,slip:0})
 }
 function release(car,success){
  car.quiz++
  car.wait=0
  car.boost=success?quizBoost:0
  car.v=success?38:24
+ car.u=car.v*Math.sin(car.heading)
  // Several drivers may leave the same spot together. Let them merge first.
  car.merge=.65
 }
