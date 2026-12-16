@@ -38,15 +38,16 @@ export function sound(car){
   return
  }
  const speed=car.v/44,sliding=Math.abs(car.u)/14
- set(gain.gain,car.jump?.032:.047+.016*speed)
+ set(gain.gain,car.crash?.012:car.jump?.023:.047+.016*speed)
  set(tire.gain,car.jump?0:car.slip?.077:car.drift?.095+.04*sliding:.014*sliding)
  set(rubber.frequency,590+510*speed+530*sliding,.065)
- set(wind.gain,.029*speed*speed+(car.boost?.033:0)+(car.jump?.013:0),.08)
- const landing=car.land>.16,hit=car.hit>0
+ const spin=Math.hypot(car.spinF,car.spinR)/430
+ set(wind.gain,.029*speed*speed+(car.boost?.033:0)+(car.jump?.021+.037*spin+.001*car.jump:0),.08)
+ const landing=car.land>.16,hit=car.hit>0||car.crash>0
  if((landing&&!wasLanding)||(hit&&!wasHit)){
   impact.gain.cancelScheduledValues(t)
-  impact.gain.setValueAtTime(landing?.48:.33,t)
-  set(impact.gain,0,landing?.04:.064)
+  impact.gain.setValueAtTime(car.crash?.68:landing?.48:.33,t)
+  set(impact.gain,0,car.crash?.16:landing?.04:.064)
  }
  wasHit=hit;wasLanding=landing
  set(engine.frequency,42+car.v*2.4+(car.v%12)*2.7+2*Math.sin(t*33)+(car.jump?18:0),.056)

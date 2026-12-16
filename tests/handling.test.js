@@ -58,7 +58,7 @@ test('På alle baner går en bil uten rattutslag rett frem til den krysser kante
   const tr={...course(i),hazards:[],pads:[]}
   for(const key of [0,16,4]){
    const c=kart(),start=tr.frame(0),angle=yaw(tr,c)
-   for(let n=0;n<1500&&!c.fall;n++){
+   for(let n=0;n<1800&&!c.fall;n++){
     step(c,tr,key)
     if(c.fall)break
     const pos=tr.frame(c.s,c.x)
@@ -79,7 +79,7 @@ test('Hopp avhenger av satsfarten og lander på den faktiske bakken på alle ram
    for(const speed of [27,45]){
     const c=kart({s:pad.s-.01,x:pad.x,v:speed,boost:speed>40?1:0})
     // Aim at the landing before takeoff. The track cannot turn the kart in the air.
-    const from=tr.frame(c.s,c.x),to=tr.frame(pad.s+speed*1.03)
+    const from=tr.frame(c.s,c.x),to=tr.frame(pad.s+Math.min(38,speed)*pad.flight)
     const dx=to.x-from.x,dz=to.z-from.z
     c.heading=Math.atan2(from.rx*dx+from.rz*dz,from.rz*dx-from.rx*dz)
     c.u=speed*Math.sin(c.heading)
@@ -87,12 +87,12 @@ test('Hopp avhenger av satsfarten og lander på den faktiske bakken på alle ram
     step(c,tr,0)
     assert.ok(c.jump>1)
     let top=0
-    for(let n=0;n<100&&c.jump>0;n++){
+    for(let n=0;n<185&&c.jump>0;n++){
      step(c,tr,0)
      assert.ok(Math.abs(Math.sin(yaw(tr,c)-angle))<1e-6)
      top=Math.max(top,c.jump)
     }
-    assert.ok(top>3&&top<9)
+    assert.ok(top>12&&top<36)
     assert.ok(c.land>0&&c.vy===0&&c.jump===0)
     lengths.push(c.s-pad.s)
    }

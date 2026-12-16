@@ -4,19 +4,20 @@ import {sound,toggle,isOn} from './sound.js'
 import {raceMap} from './map.js'
 import {createQuizUI} from './quiz-ui.js'
 import {firstPerson,mountCamera} from './camera.js'
+import {createTrickHUD} from './trick-ui.js'
 
 const $=s=>document.querySelector(s),app=$('#app')
 const bind=(sel,fn)=>{$(sel).onclick=fn}
 const button=(id,text,cls)=>`<button id="${id}" class="${cls}">${text}</button>`
 
-export function raceView(room,language,pause,resetKeys,answer){
+export function raceView(room,language,pause,resetKeys,answer,exit,retry){
  const route=room.track,id=1,name=i=>room.players[i-1].name
  let layer,world,quizUI,lastLabel=0,waiting=false,falling=false
 
  app.innerHTML=`<canvas id="drive" aria-label="Kappløp i 3D"></canvas><div id="hud">
  <div class="labels"></div>
  <div class="chip position" id="pos"></div><div class="chip timer" id="timer">03:00</div>
- <div class="hudBtn">${button('mute',isOn()?'Lyd på':'Lyd av','tool')} ${button('pause','Pause','tool')}</div>
+ <div class="hudBtn">${button('mute',isOn()?'Lyd på':'Lyd av','tool')} ${button('pause','Pause','tool')}${room.training?button('exit','Avslutt','tool'):''}</div>
  <div class="chip speed"><b class="big" id="vel">0</b> <small>km/t</small>
  <div class="energy"><i></i></div><div class="line spread"><b class="aqua" id="booster">↑ Boost</b><b id="pulse">⇧ Skyv</b></div></div>
  <canvas class="mini" aria-label="Banekart"></canvas><div class="center"></div><div class="fx"></div>
@@ -25,6 +26,15 @@ export function raceView(room,language,pause,resetKeys,answer){
  <div class="help">← → Styr　 ↓ Brems　 Mellomrom Drift　 ↑ Boost　 ⇧ Skyv</div>
  </div>`
  layer=raceMap($('.mini'),route,true)
+ const trickPanel=createTrickHUD($('#hud'),route)
+ if(room.training){
+  $('#hud').classList.add('jumpSchool')
+  $('.mini').hidden=true
+  $('#hud').insertAdjacentHTML('beforeend',`<div class="goals"><b>Hopptrening</b>
+    <span>Land et triks</span><span>Land en dobbel</span><span>Salto + rull</span>
+    <button class="tool" id="retry">Nytt hopp　<kbd>R</kbd></button></div>`)
+  bind('#exit',exit);bind('#retry',retry)
+ }
  bind('#pause',pause);bind('#mute',()=>{$('#mute').textContent=toggle()?'Lyd på':'Lyd av'})
  if(room.quiz)quizUI=createQuizUI($('#hud'),language,answer)
  try{
@@ -45,7 +55,11 @@ function drive(cars,t,now){
  }else if(waiting){
   waiting=false;resetKeys();quizUI.hide(car.boost>2?'boost':'timeout')
  }
- $('#timer').textContent=clock(Math.ceil(room.seconds-Math.max(0,t)))
+ if(room.training){
+  $('#timer').textContent='Hopp '+room.attempt
+  const stats=room.stats
+  ;[stats.count,stats.double,stats.combo].forEach((v,i)=>$('.goals').children[i+1].classList.toggle('earned',!!v))
+ }else $('#timer').textContent=clock(Math.ceil(room.seconds-Math.max(0,t)))
  if(falling!==!!car.fall){
   falling=!!car.fall;resetKeys()
   $('.offtrack').hidden=!falling
@@ -53,16 +67,17 @@ function drive(cars,t,now){
  if(falling)$('.offtrack small').textContent='Tilbake om '+Math.ceil(car.fall-1e-8)+' s'
  world?.draw(cars,id,t,now,firstPerson);layer(cars,[id]);sound(car.wait||falling||t<0?null:car)
  const order=ranking(cars)
- $('#pos').innerHTML=(order.indexOf(car)+1)+' <span>/ '+cars.length+'</span>'
+ $('#pos').innerHTML=room.training?room.stats.count+' <span>landet</span>':(order.indexOf(car)+1)+' <span>/ '+cars.length+'</span>'
  $('#vel').textContent=Math.round(car.v*3.6)
  $('.energy i').style.width=car.energy+'%'
- $('#booster').style.opacity=car.energy>=32?1:.5
- $('#pulse').style.opacity=car.energy>=22&&!car.cool?1:.5
- $('#pulse').textContent=car.cool?'Skyv '+Math.ceil(car.cool)+' s':'⇧ Skyv'
- $('.center').textContent=t<0?Math.min(3,Math.ceil(-t)):t<.76?'KJØR!':''
+ $('#booster').style.opacity=car.jump||car.energy>=32?1:.5
+ $('#pulse').style.opacity=car.jump||car.energy>=22&&!car.cool?1:.5
+ $('#booster').textContent=car.jump?Math.round(car.jump)+' m opp':'↑ Boost'
+ $('#pulse').textContent=car.jump?Math.round(car.airtime*car.v)+' m ut':car.cool?'Skyv '+Math.ceil(car.cool)+' s':'⇧ Skyv'
+ $('.center').textContent=room.training?(t<0?'KLAR?':''):t<0?Math.min(3,Math.ceil(-t)):t<.76?'KJØR!':''
  $('.center').style.color=t>=0?'#68ffe4':'white'
  $('#timer').style.color=t>room.seconds-10?'#ffab61':'white'
- $('.fx').textContent=car.hit?'Oi!':car.jump?'LUFTIG!':car.boost?'BOOST':car.draft?'DRAGSUG':''
+ $('.fx').textContent=trickPanel(car,room.training&&t>=0?t+1:t)?'':car.hit?'Oi!':car.boost?'BOOST':car.draft?'DRAGSUG':''
  const charge=$('.charge')
  charge.hidden=!car.drift
  if(car.drift){

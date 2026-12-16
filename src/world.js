@@ -3,6 +3,8 @@ import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeomet
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {tint,obstacle,clamp,jumpY,gap,HALF,rampHeight,driftLevel,fallDuration} from './race.js'
 import {landmarks} from './landmarks.js'
+import {rampRise} from './tracks.js'
+import {crashTime} from './tricks.js'
 import {gates,quizCount} from './quiz.js'
 const PI=Math.PI,TAU=2*PI
 const white=0xfff8de,navy=0x16243a,dark=0x151924,orange=0xff6021,blue=0x138ba8,gold=0xffc335
@@ -109,6 +111,117 @@ function pencil(g,length,r){
  cyl(g,0xffd8a2,length/2+r,0,0,r,r*2,-PI/2,8,r*.22)
  cyl(g,navy,length/2+2.23*r,0,0,r*.25,.6*r,-PI/2,8,0)
 }
+// The entire ski jump is sampled in the same banked frame as the physics.
+// u runs from the first painted mark to the lip, not along the sloping deck.
+function jumpArtwork(env,track){
+ const goldInk='#ffbc24',mint=0x4dffeb
+ const accent=[0xe24724,0x087ea3,0x7254db][track.index]
+ const takeoff=paint(512,768,(c,w,h)=>{
+  const wood=c.createLinearGradient(0,0,0,h)
+  wood.addColorStop(0,'#ffeca3');wood.addColorStop(.09,goldInk);wood.addColorStop(1,'#ed5017')
+  c.fillStyle=wood;c.fillRect(0,0,w,h)
+  for(let i=0;i<8;i++){
+   c.fillStyle='#5a281c44';c.fillRect(i*64,0,2,h)
+   c.fillStyle='#fff9ca55';c.fillRect(i*64+2,0,2,h)
+  }
+  for(const x of [0,w-42]){
+   c.fillStyle='#121934';c.fillRect(x,0,42,h)
+   for(let y=0;y<h;y+=32){
+    c.fillStyle=y%128?'#fff7c8':goldInk
+    const length=y%128?13:29
+    c.fillRect(x?x+4:38-length,y,length,6)
+   }
+  }
+  for(let y=54;y<660;y+=168){
+   for(const [dy,col] of [[16,'#bc3d16'],[0,'#141c39'],[-13,'#fffce9']]){
+    c.fillStyle=col;c.beginPath()
+    for(const [x,v] of [[75,80],[256,0],[437,80],[437,151],[256,71],[75,151]])c.lineTo(x,y+dy+v)
+    c.closePath();c.fill()
+   }
+  }
+  c.fillStyle='#fffeef';c.fillRect(0,0,w,19);c.fillRect(0,h-12,w,12)
+ })
+ // Open brackets mark a broad landing zone. Short and long jumps are both
+ // legal, so this is a distance cue rather than a bullseye.
+ const runway=paint(384,512,(c,w,h)=>{
+  for(const x of [12,w-24]){
+   c.fillStyle='#132846aa';c.fillRect(x-6,0,24,h)
+   for(let j=0;j<8;j++){
+    c.fillStyle=j%2?'#fffdee':goldInk;c.fillRect(x,j*64,12,48)
+   }
+   c.fillStyle='#fffdee'
+   for(const y of [0,h-14])c.fillRect(x<100?x:x-58,y,70,14)
+  }
+  for(const y of [160,236]){
+   c.strokeStyle='#fffde6cc';c.lineWidth=15;c.beginPath()
+   c.moveTo(99,y+54);c.lineTo(w/2,y);c.lineTo(w-99,y+54);c.stroke()
+  }
+ })
+ function strip(parent,rows,material){
+  const points=[],uv=[],indices=[]
+  rows.forEach((row,i)=>{
+   for(const [s,x,y] of row){
+    const f=track.frame(s,x)
+    points.push(f.x,f.y+y+.065,f.z);uv.push(uv.length/2%2,i/(rows.length-1))
+   }
+   const j=i*2
+   if(i)indices.push(j-2,j-1,j,j,j-1,j+1)
+  })
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals()
+  put(parent,geo,material)
+ }
+ for(const p of track.pads.filter(p=>p.jump)){
+  const sides=[-1,1],half=p.width/2
+  const deck=Array.from({length:29},(_,i)=>sides.map(d=>[
+   p.s-p.length*(1-i/28),p.x+half*d,rampRise(p,i/28)
+  ]))
+  strip(env,deck,new T.MeshBasicMaterial({map:takeoff,side:T.DoubleSide}))
+  for(const d of sides){
+   const edge=deck.map(row=>d===1?row[1]:row[0])
+   const seam=(u,v)=>edge.map(([s,x,y])=>[u,v].map(q=>[s,x+.5*d*q,y*(1-q)]))
+   for(const [lo,hi,col] of [[0,.12,gold],[.12,.89,navy],[.89,1,accent]]){
+    const rows=seam(lo,hi)
+    if(d===-1)rows.reverse()
+    strip(env,rows,col)
+   }
+   // Upright launch beacons frame the takeoff, clear of both lanes.
+   const f=track.frame(p.s,d*(HALF+1.45))
+   const beacon=group(env,f.x,f.y,f.z,Math.atan2(-f.rz,f.rx))
+   box(beacon,navy,0,p.height*.5+1,0,1.15,p.height+6,1.15)
+   for(let n=0;n<5;n++)box(beacon,n%2?white:gold,0,p.height+n*.66,0,1.25,.62,1.28)
+   box(beacon,accent,0,p.height+3.7,0,1.68,1.6,1.68)
+   box(beacon,white,0,p.height+4.6,0,1.48,.34,1.48)
+  }
+  const lip=deck[deck.length-1]
+  const back=(u,v)=>[u,v].map(q=>lip.map(([s,x,y])=>[s,x,q*y]))
+  strip(env,back(.89,0),navy);strip(env,back(1,.89),gold)
+  strip(env,Array.from({length:23},(_,i)=>sides.map(d=>[p.s+p.landing-13+i*1.2,d*8,.02])),
+   new T.MeshBasicMaterial({map:runway,transparent:true,depthWrite:false}))
+
+  // A giant broken hoop high above each flight line gives the driver a
+  // parallax reference. Its open bottom leaves the entire road passable.
+  const f=track.frame(p.s+p.landing*.49)
+  const top=track.frame(p.s).y+p.height+3.3*p.flight*p.flight
+  const arch=group(env,f.x,top,f.z,Math.atan2(-f.rz,f.rx))
+  const radius=18.5
+  for(const d of sides){
+   for(let i=0;i<13;i++){
+    const a=(i-.5)*PI/24,cs=Math.cos(a)*d,sn=Math.sin(a)
+    const tile=group(arch,cs*radius,sn*radius,0)
+    tile.rotation.z=d*a
+    box(tile,i%3===0?white:accent,0,0,0,1.92,2.46,1.78)
+    box(tile,navy,0,0,1,.98,2.48,.25)
+    box(tile,i%3===0?mint:gold,0,0,1.17,.46,1.94,.1)
+    box(tile,white,-d*1.02,0,0,.24,2.27,1.9)
+   }
+   const height=top-f.y
+   box(arch,navy,d*radius,-height*.5-1,0,1.5,height,1.5)
+   for(let k=0;k<3;k++)box(arch,k===1?white:accent,d*radius,-3.5-k,0,2.25,1,2.15)
+  }
+ }
+}
 function buildScene(scene,track,shadow){
  const idx=track.index,env=group(scene),L=track.len
  const on=(s,x=0,y=0,root=env)=>{
@@ -133,15 +246,11 @@ function buildScene(scene,track,shadow){
   c.fillStyle='#0b404f';c.fillRect(0,0,256,256);c.fillStyle='#47ffea'
   for(let y=0;y<256;y+=85){c.beginPath();c.moveTo(7,y+50);c.lineTo(128,y);c.lineTo(249,y+50);c.lineTo(249,y+80);c.lineTo(128,y+30);c.lineTo(7,y+80);c.fill()}
  })
- for(const pad of track.pads){
+ jumpArtwork(env,track)
+ for(const pad of track.pads.filter(p=>!p.jump)){
   const g=on(pad.s,pad.x,.05)
-  if(pad.jump){
-   const ramp=group(g,0,.56,3.32);ramp.rotation.x=.182
-   box(ramp,0xf9bd5d,0,0,0,5.7,.19,7)
-   for(let i=0;i<18;i++)box(ramp,navy,-2.45,.11,-3.3+i*.38,i%4?.63:1.3,.03,.056)
-  }
   const mat=new T.MeshBasicMaterial({map:chevron})
-  put(g,new T.PlaneGeometry(pad.jump?3.4:5.5,5),mat,0,pad.jump?.83:.064,pad.jump?2.85:0,-PI/2+(pad.jump?.182:0))
+  put(g,new T.PlaneGeometry(5.5,5),mat,0,.064,0,-PI/2)
  }
  landmarks({env,track,box,cyl,group,sign,pencil,on})
  // Scenic landmarks around the lap.
@@ -327,6 +436,128 @@ function tumble(m,c,f,reduced){
  m.body.position.y+=size
 }
 
+const rad=PI/180
+const axisEuler=new T.Euler(),zeroRotation=new T.Quaternion(),upAxis=V()
+// The chassis pivots near the driver's hips, independently of the shadow,
+// camera and direction of travel. Roll around local Z after pitching so that
+// the up-vector is the same one used in the physics landing test.
+function pose(m,c,ramp,slope,t,reduced){
+ const air=jumpY(c),body=m.body,hit=c.crash>0
+ const height=air+ramp,bank=m.root.rotation.z
+ const stunt=air>0&&(c.flip||c.roll)
+ const suspension=.018+.01*Math.sin(t*31+c.id)-.115*Math.sin(PI*c.land/.28)
+ body.scale.setScalar(1)
+ body.position.set(0,height,0).applyQuaternion(m.root.quaternion.clone().invert())
+ body.position.y+=suspension
+ const lean=c.turn*.072+(c.hit?.065*Math.sin(t*37):0)
+ const tip=air?Math.atan2(c.vy,Math.max(17,c.v))*.66-m.root.rotation.x:0
+ const progress=stunt?1-ease(Math.abs(c.flip)+Math.abs(c.roll),0,80):1
+ const float=ease(air,0,2.6)*progress
+ const pitch=air?float*tip:ramp?slope:.025*(c.boost>0)
+ body.rotation.set(pitch,-c.driftDir*Math.min(.33,c.drift*1.9),lean-float*bank,'YXZ')
+ if(!stunt&&!hit&&!(c.award>0&&c.land>0))return
+ const flip=c.flip*rad,roll=c.roll*rad
+ body.quaternion.setFromEuler(axisEuler.set(flip,0,roll,'XYZ'))
+ let rebound=0
+ if(hit){
+  const u=clamp(1-c.crash/crashTime,0,1),end=ease(u,.25,.88)
+  body.quaternion.slerp(zeroRotation,end)
+  if(!reduced){
+   // A first high rebound followed by a short skid back onto the tyres.
+   const phase=Math.min(1,u*1.52)
+   const spin=(Math.sign(roll)||1)*TAU*(1-(1-phase)**2)
+   body.rotateZ(spin)
+   body.rotateY((Math.sign(flip)||1)*1.24*Math.sin(PI*phase))
+   rebound=2.3*Math.max(0,Math.sin(PI*u*1.8))+.36*Math.max(0,-Math.sin(PI*u*1.8))
+  }
+ }else if(c.land>0){
+  // A successful half twist is on its wheels but facing backwards. Blend
+  // out the residual yaw during the suspension compression.
+  body.quaternion.slerp(zeroRotation,ease(.28-c.land,0,.28))
+ }else if(progress>0)body.rotateX(pitch)
+ const pivot=1.15
+ upAxis.set(0,-pivot,0).applyQuaternion(body.quaternion)
+ body.position.add(upAxis)
+ body.position.y+=pivot+rebound
+ // Reserve room for the helmet or a wheel when the landing is untidy.
+ const tilt=-upAxis.y/pivot
+ body.position.y+=Math.max(0,(1-tilt)*.19+.85*Math.sqrt(Math.max(0,1-tilt*tilt))-height)
+}
+
+// Two short world-space ribbons trace the actual motion of the spoiler.
+// A single instanced draw adds the chips of light at the point of impact.
+function jumpFX(scene){
+ const samples=26,geo=new T.BufferGeometry(),idx=[]
+ const attr=n=>new T.BufferAttribute(new Float32Array(samples*4*n),n).setUsage(T.DynamicDrawUsage)
+ const xyz=attr(3),rgba=attr(4),history=[]
+ for(let i=0;i<samples;i++){
+  history.push({t:-1,p:[V(),V(),V(),V()]})
+  if(i>0)for(const j of [4*i-4,4*i-2])idx.push(j,j+1,j+4,j+4,j+1,j+5)
+ }
+ geo.setAttribute('position',xyz);geo.setAttribute('color',rgba);geo.setIndex(idx)
+ const trail=put(scene,geo,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true,transparent:true,depthWrite:false}))
+ trail.frustumCulled=false
+ const base=group(scene),chip=new T.Object3D(),color=new T.Color()
+ const count=36
+ const burst=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial(),count)
+ burst.frustumCulled=false
+ base.add(burst)
+ const wave=put(base,new T.RingGeometry(.951,1,48),
+  new T.MeshBasicMaterial({side:T.DoubleSide,transparent:true,depthWrite:false}),0,.12,0,-PI/2)
+ let age=1,previousHit=false,bad=false
+ return (car,kart,now,dt)=>{
+  const flying=car.jump>0&&(car.flip||car.roll)
+  if(flying){
+   kart.body.updateWorldMatrix(true,false)
+   const h=history.pop()
+   h.t=now
+   for(let j=0;j<4;j++)h.p[j].set((j<2?-1:1)*(j%2?1.09:.96),1.38,1.49).applyMatrix4(kart.body.matrixWorld)
+   history.unshift(h)
+  }
+  let n=0
+  for(const h of history){
+   const k=1-(now-h.t)/185
+   if(k<0||h.t<0)break
+   for(const p of h.p){
+    xyz.setXYZ(n,p.x,p.y,p.z)
+    rgba.setXYZW(n,1,.45+.55*k*k,.04+.78*k**4,.92*k)
+    n++
+   }
+  }
+  trail.visible=n>4
+  if(trail.visible){
+   geo.setDrawRange(0,12*(n/4-1))
+   xyz.needsUpdate=rgba.needsUpdate=true
+  }
+  const impact=car.award>1.48||car.crash>crashTime-.32
+  if(impact&&!previousHit){
+   age=0;bad=car.crash>0
+   base.position.copy(kart.root.position)
+   base.quaternion.copy(kart.root.quaternion)
+   wave.material.color.set(bad?0xff6942:0xffef74)
+   const colors=bad?[0xff4725,0xffa23f,0xffecdf]:[0xffc73d,0xfff9bc,0x55ffef]
+   for(let i=0;i<count;i++)burst.setColorAt(i,color.set(colors[i%3]))
+   burst.instanceColor.needsUpdate=true
+  }
+  previousHit=impact
+  age+=dt
+  base.visible=age<.7
+  if(!base.visible)return
+  const fade=1-age/.7
+  wave.scale.setScalar(1.45+age*19)
+  wave.material.opacity=fade*fade
+  for(let i=0;i<count;i++){
+   const a=i*2.4,r=1.4+(4+i%8)*age
+   chip.position.set(Math.cos(a)*r,.32+(6+1.4*(i%7))*age-14*age*age,Math.sin(a)*r)
+   chip.rotation.set(a+age*8,a*2,age*12)
+   chip.scale.set(.13*fade,.13*fade,(.4+.1*(i%3))*fade)
+   chip.updateMatrix()
+   burst.setMatrixAt(i,chip.matrix)
+  }
+  burst.instanceMatrix.needsUpdate=true
+ }
+}
+
 // A small, camera-local 3D cockpit keeps the rim and gloves clear of the
 // ground and nearby vehicles. Build it only on the first switch to this view.
 function cockpit(camera,id){
@@ -409,7 +640,7 @@ export function renderer(canvas){
  const gl=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false})
  gl.outputColorSpace=T.SRGBColorSpace
  const camera=new T.PerspectiveCamera(62,1,.12,550)
- let scene,objects,track,cars,ratio=1,previous=0,scaleTime=0,seenFrames=0,rig,markers,interior
+ let scene,objects,track,cars,ratio=1,previous=0,scaleTime=0,seenFrames=0,rig,markers,interior,effects
  const reduced=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
  function resize(){
   const w=canvas.clientWidth||innerWidth,h=canvas.clientHeight||innerHeight
@@ -418,9 +649,9 @@ export function renderer(canvas){
  }
  function clear(){
   if(!scene)return
-  scene.traverse(m=>{m.geometry?.dispose();m.material?.map?.dispose();m.material?.dispose();m.shadow?.dispose()})
+  scene.traverse(m=>{if(m.isInstancedMesh)m.dispose();m.geometry?.dispose();m.material?.map?.dispose();m.material?.dispose();m.shadow?.dispose()})
   interior?.root.removeFromParent();interior=null;camera.removeFromParent()
-  scene=null;cars=null
+  scene=null;cars=null;effects=null
  }
  function load(route,ids,withQuiz=false){
   clear();track=route;scene=new T.Scene()
@@ -438,6 +669,7 @@ export function renderer(canvas){
    const g=c.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'#120c1cd6');g.addColorStop(.52,'#120c1c99');g.addColorStop(1,'#120c1c00');c.fillStyle=g;c.fillRect(0,0,128,128)
   })})
   objects=buildScene(scene,track,shadow)
+  if(!reduced)effects=jumpFX(scene)
   markers=withQuiz?gates.map(fraction=>{
    const mark=group(scene),s=fraction*track.len
    for(const side of [-1,1]){
@@ -470,35 +702,39 @@ export function renderer(canvas){
   }
   for(const update of objects)update(t)
   const c=list.find(c=>c.id===player)||list[0]
-  const driver=firstPerson&&!c.fall
+  // Stunts use the chase view so the horizon stays level. Ease the
+  // camera forward over the helmet after landing in seat mode.
+  const jump=jumpY(c),crashed=c.crash>0
+  const stunt=jump>0&&!!(c.flip||c.roll||rig?.stunt)
+  const driver=firstPerson&&!c.fall&&!stunt&&!crashed
+  const returning=driver&&rig?.returning
+  const seat=driver?(returning&&!reduced?ease(now-rig.returning,110,490):1):0
   if(driver&&!interior){
    scene.add(camera);interior=cockpit(camera,player)
   }
-  if(interior)interior.root.visible=driver
+  if(interior)interior.root.visible=seat>.65
   for(const [index,marker] of markers.entries())marker.visible=c.quiz>=0&&c.quiz<quizCount&&c.quiz%gates.length===index
   for(const o of list){
    const m=cars.get(o.id);if(!m)continue
    const d=gap(o.s,c.s,track.len)
-   m.root.visible=(driver?o.id!==player&&Math.abs(d)<152:d>-1.65&&d<152)&&(o.active||t<.45||o.id===player)&&(!o.wait||o.id===player)
+   m.root.visible=(seat>.83?o.id!==player&&Math.abs(d)<152:d>-1.65&&d<152)&&(o.active||t<.45||o.id===player)&&(!o.wait||o.id===player)
    if(!m.root.visible)continue
    const f=track.frame(o.s,o.x)
    m.root.position.set(f.x,f.y,f.z)
    orient(m.root,f,o.heading)
    if(o.fall>0){tumble(m,o,f,reduced);continue}
-   m.shade.visible=true
-   m.body.scale.setScalar(1)
    const ramp=rampHeight(track,o),height=jumpY(o)+ramp
-   // Height is measured vertically even on a banked or inclined road.
-   const localUp=V(0,height,0).applyQuaternion(m.root.quaternion.clone().invert())
-   m.body.position.copy(localUp)
-   m.body.position.y+=.018+.01*Math.sin(t*31+o.id)-.115*Math.sin(PI*o.land/.28)
-   m.body.rotation.y=-o.driftDir*Math.min(.33,o.drift*1.9)
-   m.body.rotation.z=o.turn*.072+(o.hit?.065*Math.sin(t*37):0)-clamp(height,0,1)*m.root.rotation.z
-   m.body.rotation.x=ramp?.17:o.jump?clamp(height*.95,0,1)*(Math.atan2(o.vy,Math.max(17,o.v))*.74-m.root.rotation.x):.025*(o.boost>0)
-   m.jet.visible=o.boost>.01;m.sparks.visible=(o.drift>0||o.hit>0)&&!height;m.sparks.position.z=Math.sin(47*t)*.28
+   const slope=ramp?Math.atan((ramp-rampHeight(track,{s:o.s-.35,x:o.x,jump:0}))/.35):0
+   pose(m,o,ramp,slope,t,reduced)
+   m.shade.visible=!ramp
+   m.shade.scale.setScalar(1+Math.min(.75,height*.035))
+   m.jet.visible=o.boost>.01&&!height&&!o.crash
+   m.sparks.visible=(o.drift>0||o.hit>0)&&!height
+   m.sparks.position.z=Math.sin(47*t)*.28
    m.sparkColor.color.set([0xff9b28,0x3cfcff,0xf478ff,0xff3269][driftLevel(o.drift)])
-   m.ring.visible=o.cool>4.45;m.ring.scale.setScalar(1+Math.max(0,5-o.cool)*24)
+   m.ring.visible=o.cool>4.45&&!o.crash;m.ring.scale.setScalar(1+Math.max(0,5-o.cool)*24)
   }
+  effects?.(c,cars.get(c.id),now,dt)
   // Look over the edge for the first second, then settle over the return
   // point. The horizon never inherits the kart's roll.
   const falling=c.fall>0,elapsed=falling?fallDuration-c.fall:0
@@ -510,7 +746,10 @@ export function renderer(canvas){
   // drives straight the course can turn entirely away from the camera.
   const roadYaw=Math.atan2(here.rz,here.rx),yaw=roadYaw+c.heading
   if(rig?.falling&&!falling)rig=null
-  rig??={yaw,lean:0,pitch:here.grade,lift:0}
+  rig??={yaw,lean:0,pitch:here.grade,lift:0,sky:0}
+  if((stunt||crashed)&&firstPerson)rig.returning=now
+  else if(!firstPerson||seat===1)rig.returning=0
+  rig.stunt=stunt
   rig.falling=falling
   const damp=(key,target,speed)=>rig[key]+=(target-rig[key])*(1-Math.exp(-speed*dt))
   const diff=yaw-rig.yaw
@@ -521,35 +760,43 @@ export function renderer(canvas){
   const grade=here.grade*along+here.bank*across,bank=here.bank*along-here.grade*across
   // Only sample elevation ahead and behind, along the direction of travel.
   const ground=d=>track.frame(c.s+d*along/Math.max(.55,1-here.k*lane),clamp(lane+d*across,-HALF,HALF)).y
-  damp('lean',reduced?0:Math.atan(bank)*.38+c.turn*.037,6)
-  damp('lift',jumpY(c)*.72+rampHeight(track,c)*.55,12)
+  const ramp=rampHeight(track,c),lift=jump+ramp
+  const rampTilt=ramp?Math.atan((ramp-rampHeight(track,{s:c.s-.5,x:c.x,jump:0}))/.5):0
+  const high=ease(lift,1,19),rise=clamp(c.vy/25,-1,1)
+  damp('lean',reduced?0:(Math.atan(bank)*.38+c.turn*.037)*(1-high),6)
+  damp('sky',ease(lift,0,6),13)
+  damp('lift',lift,24)
   damp('pitch',grade*.62+(ground(6)-here.y)/6*.38,13)
-  const back=7.2+.53*fast,lead=10+fast*6
-  const bounce=reduced?0:(c.hit?.028*Math.sin(now*.18):0)-.16*Math.sin(PI*c.land/.28)
-  if(driver){
-   const lift=jumpY(c)+rampHeight(track,c)
-   const eye=here.y+2.09+lift+bounce*.55
-   const slope=(ground(lead)-here.y)/lead
-   const pitch=clamp(rig.pitch*.48+slope*.52-.12-lift*.69/lead,-.64,.32)
-   camera.position.set(here.x+dx*.18,eye,here.z+dz*.18)
-   camera.rotation.set(Math.atan(pitch),-rig.yaw,rig.lean,'YXZ')
-  }else{
-   const up=3.62+fast*.43+rig.lift+bounce+lookDown*(reduced?1.7:4.4)
-   const height=Math.max(here.y+up-back*rig.pitch,ground(-back)+2.25)
-   camera.position.set(here.x-back*dx,height,here.z-back*dz)
-   const eyeY=here.y+1.25+rig.lift*.68+lead*rig.pitch*.47+(ground(lead)-here.y)*.53
+  const back=7.2+.53*fast+rig.sky*1.75,lead=10+fast*6
+  const thud=crashed?Math.sin(55*(crashTime-c.crash))*.18*ease(c.crash,.91,crashTime):0
+  const bounce=reduced?0:(c.hit?.028*Math.sin(now*.18):0)-.16*Math.sin(PI*c.land/.28)+thud
+  // Hold driver framing through a 30 m jump. Pitch down as the apex passes
+  // so the player can see both tyre orientation and the landing zone.
+  const tilt=clamp(.14+.32*high-.17*rise-rig.pitch*.38-rampTilt*.22,-.18,.67)
+  const altitude=here.y+rig.lift*.38+lift*.62
+  const normal=here.y+3.62+fast*.43-back*rig.pitch+lift*.7+lookDown*(reduced?1.7:4.4)
+  const raised=altitude+1.24+back*Math.tan(tilt+.14)
+  const height=Math.max(T.MathUtils.lerp(normal,raised,rig.sky)+bounce,ground(-back)+2.25)
+  const eyeY=here.y+1.25+lead*rig.pitch*.47+(ground(lead)-here.y)*.53+lift*.56
+  const pitch=T.MathUtils.lerp(Math.atan2(eyeY-height,lead+back),-tilt,rig.sky)
+  const sight=clamp(Math.atan(rig.pitch*.48+(ground(lead)-here.y)/lead*.52-.12+rampTilt*.84)-high*.43+rise*.17,-.76,.56)
+  const behind=back-(back+.18)*seat
+  const eye=T.MathUtils.lerp(height,here.y+2.09+lift+bounce*.55,seat)+Math.sin(PI*seat)*1.5
+  camera.position.set(here.x-behind*dx,eye,here.z-behind*dz)
+  if(falling){
+   const side=Math.sign(c.x),down=Math.min(7,elapsed*elapsed*7)
+   const edge=track.frame(c.s+3,side*(HALF+3))
    const aim=V(here.x+lead*dx,eyeY,here.z+lead*dz)
-   if(falling){
-    const side=Math.sign(c.x),down=Math.min(7,elapsed*elapsed*7)
-    const edge=track.frame(c.s+3,side*(HALF+3))
-    aim.lerp(V(edge.x,Math.max(.3,here.y+1.25-down),edge.z),lookDown)
-   }
+   aim.lerp(V(edge.x,Math.max(.3,here.y+1.25-down),edge.z),lookDown)
    camera.lookAt(aim)
    camera.rotateZ(rig.lean)
-  }
-  const fov=driver?(reduced?74:67+fast*10+(c.boost?5:0)):(reduced?66:57+fast*13+(c.boost?6:0))
+  }else camera.rotation.set(T.MathUtils.lerp(pitch,sight,seat),-rig.yaw,rig.lean,'YXZ')
+  const fov=reduced?66+seat*8:57+fast*13+seat*8+rig.sky*3+(c.boost?6:0)
   camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*6))
-  if(driver)interior.update(c,bounce)
+  if(driver){
+   interior.update(c,bounce)
+   interior.root.position.y-=(1-ease(seat,.65,1))*.41
+  }
   camera.updateProjectionMatrix();gl.render(scene,camera)
  }
  window.addEventListener('resize',resize)

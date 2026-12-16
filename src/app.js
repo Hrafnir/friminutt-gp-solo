@@ -1,5 +1,5 @@
 import {bits,course,tint,tracks} from './race.js'
-import {createCup} from './cup.js'
+import {createCup,jumpSchool} from './cup.js'
 import {mountLanguage} from './quiz-ui.js'
 import {raceView} from './view.js'
 import {mountCamera} from './camera.js'
@@ -26,8 +26,12 @@ const keys=`<div class="instructions">
  <div><kbd>← →</kbd> Styr</div><div><kbd>↓</kbd> Brems</div><div><kbd>↑</kbd> Boost</div>
  <div><kbd>Mellomrom</kbd> Hold i svingen og slipp for ekstra fart</div>
  <div><kbd>Shift</kbd> Skyv andre biler unna</div>
- <div><kbd>C</kbd> Bytt mellom førersetet og kamera bak bilen</div>
- <div><kbd>Esc</kbd> Pause</div></div>`
+ <div><kbd>C · Esc</kbd> Bytt kamera · Pause</div>
+ <h3 class="aqua">I lufta</h3>
+ <div><kbd>↑ / ↓</kbd> Salto forlengs eller baklengs</div>
+ <div><kbd>Q / E</kbd> Rull til venstre eller høyre</div>
+ <div><kbd>Mellomrom</kbd> Brems rotasjonen</div>
+ <p>Vent til du er i lufta. Hold en tast og slipp like før 360°. Brems rotasjonen når hjulene peker ned. Prøv to runder eller kombiner salto og rull for mer boost. En perfekt landing gir ekstra fart.</p></div>`
 function showTracks(){
  const items=tracks.map((track,i)=>{
   const road=course(i)
@@ -36,8 +40,8 @@ function showTracks(){
    return Math.round(p.x)+','+Math.round(p.z)
   }).join(' ')
   return `<button data-track="${i}" style="--tint:${track.color}">
-  <svg viewBox="-220 -140 440 280" aria-hidden="true"><polygon points="${outline}" fill="none" stroke="currentColor" stroke-width="17" stroke-linejoin="round"/></svg>
-  <span><small>0${i+1} · ${track.place}</small>${track.name}</span><b>›</b></button>`
+  <svg viewBox="-220 -160 440 320" aria-hidden="true"><polygon points="${outline}" fill="none" stroke="currentColor" stroke-width="17" stroke-linejoin="round"/></svg>
+  <span><small>0${i+1} · ${track.place} · ${road.pads.filter(p=>p.jump).length} hopp</small>${track.name}</span><b>›</b></button>`
  }).join('')
  const modal=panel(`<div class="spread line"><h2>Velg bane</h2><button class="tool" id="back">Tilbake</button></div>
  <p>3 minutter · 11 robotførere</p><div class="tracks">${items}</div>`)
@@ -54,13 +58,15 @@ function home(){
  <p>Tre baner. Elleve rivaler.<br>Hvem vinner skolecupen?</p>
  <div id="choose"></div>
  <div class="action"><button id="cup" class="button">Start cup</button><button id="single" class="button secondary">Enkeltløp</button></div>
- <div class="duration">3 × 3 min${best>0?' &nbsp; · &nbsp; Din rekord er '+best+' poeng':''}</div>
+ <div class="duration">3 × 3 min${best>0?' · Rekord '+best+' p':''}
+ <button id="jumps"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M3 13l9-8 9 8M3 21l9-8 9 8"/></svg>Hopptrening</button></div>
  </section>
  <footer><span><kbd>←</kbd> <kbd>→</kbd> Styr</span><span><kbd>↓</kbd> Brems</span><span><kbd>↑</kbd> Boost</span><span><kbd>Mellomrom</kbd> Sladd</span><span><kbd>Shift</kbd> Skyv</span></footer></div>`
  mountLanguage($('#choose'),language,code=>{language=code;save('lang',code)})
  mountCamera($('#preferences'))
  $('#cup').onclick=()=>start(null)
  $('#single').onclick=showTracks
+ $('#jumps').onclick=()=>{cup=jumpSchool();begin()}
  $('#how').onclick=()=>{
   const modal=panel('<h2>Slik spiller du</h2>'+keys+'<button id="ok" class="button">Skjønner</button>')
   $('#ok').onclick=()=>modal.close()
@@ -69,9 +75,9 @@ function home(){
 function start(index){cup=createCup(index);begin()}
 function begin(){
  unlock();resetKeys();paused=null
- view=raceView(cup,language,pause,resetKeys,answer)
+ view=raceView(cup,language,pause,resetKeys,answer,()=>{stop();home()},retry)
  touchControls()
- origin=performance.now()+3000
+ origin=performance.now()+(cup.training?900:3000)
  raf=requestAnimationFrame(run)
 }
 function stop(){
@@ -92,12 +98,15 @@ function pause(){
  $('#resume').onclick=resume
  $('#exit').onclick=()=>{modal.close();stop();home()}
 }
+function retry(){if(cup?.training){resetKeys();cup.retry()}}
 function advance(now){
  const t=(now-origin)/1000
  const target=Math.min(cup.seconds,Math.floor(t*60)/60)
- const input=[...held.values()].reduce((a,b)=>a|b,0)
+ let input=[...held.values()].reduce((a,b)=>a|b,0)
  while(!cup.done&&cup.time<target){
+  const attempt=cup.attempt
   cup.step(input|buffered);buffered=0
+  if(cup.attempt!==attempt){resetKeys();input=0}
  }
  return t
 }
@@ -129,7 +138,8 @@ function results(){
  app.innerHTML=`<header>${badge}<button class="tool" id="menu">Til hovedmenyen</button></header>
  <section class="standings"><div class="eyebrow">${single?'Enkeltløp':'Løp '+cup.no+' av '+cup.count} &nbsp; / &nbsp; ${cup.track.name}</div>
  <div class="summary"><div><h1>${title}</h1>
- <p>Din plassering${single?'':' sammenlagt'} er <b>${place}. plass</b> med ${points} poeng.</p></div>
+ <p>Din plassering${single?'':' sammenlagt'} er <b>${place}. plass</b> med ${points} poeng.</p>
+ ${cup.stats.best?`<p>${cup.stats.count} triks landet · ${cup.stats.perfect} perfekt<br>Beste triks　<b>${cup.stats.name} · +${String(cup.stats.best).replace('.',',')} s</b></p>`:''}</div>
  <button class="button" id="next">${final?(single?'Kjør igjen':'Ny cup'):'Start løp '+(cup.no+1)}</button></div>
  <div class="line spread"><h3>${single?'Resultater':'Sammenlagt'}</h3><b class="aqua">${final?(value>best&&best?'Ny rekord!':'Personlig rekord')+' · '+Math.max(best,value)+(single?' m':' poeng'):'Neste bane · '+tracks[cup.no].name}</b></div>
  <ol>${rows}</ol></section>`
@@ -148,6 +158,7 @@ function press(key,bit){
 window.addEventListener('keydown',e=>{
  if(!view||paused!==null||e.altKey||e.ctrlKey||e.metaKey)return
  if(e.code==='Escape'){e.preventDefault();pause();return}
+ if(e.code==='KeyR'&&cup.training&&!e.repeat){e.preventDefault();retry();return}
  if(!bits[e.code])return
  e.preventDefault()
  if(!e.repeat)press(e.code,bits[e.code])
@@ -158,9 +169,12 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
 function touchControls(){
  const touch=document.createElement('div')
  touch.className='touch'
- for(const [label,bit] of [['←',1],['→',2],['Brems',4],['Sladd',8],['Boost',16],['Skyv',32]]){
+ for(const [label,bit,air] of [['←',1],['→',2],['Brems',4,'Bakover'],['Sladd',8,'Stopp spinn'],['Boost',16,'Forover'],['Skyv',32],['Rull V',64],['Rull H',128]]){
   const btn=document.createElement('button')
-  btn.textContent=label
+  if(bit===32)btn.className='onlyRoad'
+  if(bit>=64)btn.className='onlyAir'
+  if(air)btn.innerHTML=`<span class="onlyRoad">${label}</span><span class="onlyAir">${air}</span>`
+  else btn.textContent=label
   btn.onpointerdown=e=>{e.preventDefault();btn.setPointerCapture(e.pointerId);press(e.pointerId,bit)}
   btn.onlostpointercapture=e=>held.delete(e.pointerId)
   touch.append(btn)

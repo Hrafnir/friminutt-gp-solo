@@ -31,9 +31,18 @@ export function raceMap(canvas,route,small=false){
    }
    bg.restore()
    for(const pad of route.pads){
+    if(pad.jump)continue
     bg.save();bg.translate(...xy(route.frame(pad.s,pad.x)));bg.fillStyle='#45ebdd';bg.rotate(Math.atan2(route.frame(pad.s).rz,route.frame(pad.s).rx))
     bg.fillRect(-2*scale,-2*scale,4*scale,4*scale);bg.restore()
    }
+  }
+  for(const pad of route.pads.filter(p=>p.jump)){
+   const f=route.frame(pad.s,pad.x),a=small?4:Math.max(6,scale*4)
+   bg.save();bg.translate(...xy(f));bg.rotate(Math.atan2(-f.rx,f.rz))
+   bg.setLineDash([]);bg.lineWidth=small?2:3;bg.strokeStyle='#ffb132'
+   bg.beginPath()
+   for(const x of [-a,0]){bg.moveTo(x,-a);bg.lineTo(x+a,0);bg.lineTo(x,a)}
+   bg.stroke();bg.restore()
   }
  }
  return (cars,follow=[])=>{
@@ -61,6 +70,7 @@ export function raceMap(canvas,route,small=false){
     ctx.lineWidth=3.8;ctx.strokeStyle='#ffdb63';ctx.stroke()
    }
    if(focus)circle(r+(small?3:5),'#ffffff')
+   if(c.jump||c.crash||c.award)circle(r+(small?1.8:3),c.crash?'#ff516a':c.award?'#39ffe3':'#ffba2f')
    circle(r+1.6,'#0a1220');circle(r,tint(c.id))
    if(!small){ctx.font='900 '+Math.max(12,r*1.08)+'px DM, sans-serif';ctx.fillStyle='#101729';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(c.id,x,y+1)}
   }

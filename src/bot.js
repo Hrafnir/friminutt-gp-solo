@@ -3,7 +3,23 @@ import {clamp,gap} from './race.js'
 // Give each robot a reaction time. Its held keys stay out of the kart state.
 const controls=new WeakMap()
 export function botKey(c,track,t){
- if(c.wait>0||c.fall>0)return 0
+ if(c.wait>0||c.fall>0||c.crash>0)return 0
+ if(c.jump>0){
+  // Rivals also have to release the gas before a flip and time their
+  // air brake. They can miss a landing, and never write to the kart.
+  controls.delete(c)
+  const end=track.frame(c.s+Math.max(20,(c.flight-c.airtime)*c.v),c.x*.55)
+  const here=track.frame(c.s,c.x),dx=end.x-here.x,dz=end.z-here.z
+  const diff=Math.atan2(dx*here.rx+dz*here.rz,dx*here.rz-dz*here.rx)-c.heading-c.turn*.025
+  const steer=diff>.04?2:diff<-.04?1:0
+  const style=(c.id+Math.round((t-c.airtime)*.2))%7
+  if(!style||c.airtime<.16)return steer
+  const roll=style%2,twice=style>=5&&c.flight>2.28
+  const angle=Math.abs(roll?c.roll:c.flip)
+  const aim=(twice?720:360)-18+(c.id%5-2)*5
+  const trick=roll?(style===3?64:128):(style===2?4:16)
+  return steer|(angle<aim?trick:8)
+ }
  const last=controls.get(c)
  if(last&&t>=last.time&&t<last.next)return last.key
  const skill=(c.id*7%11)/10
