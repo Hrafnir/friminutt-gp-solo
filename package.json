@@ -1,0 +1,12 @@
+{
+  "name": "friminutt-gp-solo",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {"three": "0.185.1"},
+  "devDependencies": {"esbuild": "0.28.2"}
+}

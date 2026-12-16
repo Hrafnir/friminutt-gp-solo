@@ -1,0 +1,167 @@
+import {bits,course,tint,tracks} from './race.js'
+import {createCup} from './cup.js'
+import {mountLanguage} from './quiz-ui.js'
+import {raceView} from './view.js'
+import {unlock,sound} from './sound.js'
+
+const $=s=>document.querySelector(s),app=$('#app')
+const badge='<span class="brand">Friminutt <em>GP</em></span>'
+const read=key=>{try{return localStorage.getItem('fgp-solo-'+key)}catch{}}
+const save=(key,value)=>{try{localStorage.setItem('fgp-solo-'+key,value)}catch{}}
+let language=read('lang')||'nb',cup,view,raf,origin,paused=null
+const held=new Map()
+let buffered=0
+function resetKeys(){held.clear();buffered=0}
+function panel(html){
+ const modal=document.createElement('dialog')
+ modal.className='panel'
+ modal.innerHTML=html
+ modal.onclose=()=>modal.remove()
+ app.append(modal);modal.showModal()
+ return modal
+}
+const keys=`<div class="instructions">
+ <p>Bilen gir gass selv. Hold deg på banen! Hvis mer enn halve bilen havner utenfor, mister du to sekunder.</p>
+ <div><kbd>← →</kbd> Styr</div><div><kbd>↓</kbd> Brems</div><div><kbd>↑</kbd> Boost</div>
+ <div><kbd>Mellomrom</kbd> Hold i svingen og slipp for ekstra fart</div>
+ <div><kbd>Shift</kbd> Skyv andre biler unna</div>
+ <div><kbd>Esc</kbd> Pause</div></div>`
+function showTracks(){
+ const items=tracks.map((track,i)=>{
+  const road=course(i)
+  const outline=Array.from({length:160},(_,n)=>{
+   const p=road.frame(road.len*n/160)
+   return Math.round(p.x)+','+Math.round(p.z)
+  }).join(' ')
+  return `<button data-track="${i}" style="--tint:${track.color}">
+  <svg viewBox="-220 -140 440 280" aria-hidden="true"><polygon points="${outline}" fill="none" stroke="currentColor" stroke-width="17" stroke-linejoin="round"/></svg>
+  <span><small>0${i+1} · ${track.place}</small>${track.name}</span><b>›</b></button>`
+ }).join('')
+ const modal=panel(`<div class="spread line"><h2>Velg bane</h2><button class="tool" id="back">Tilbake</button></div>
+ <p>3 minutter · 11 robotførere</p><div class="tracks">${items}</div>`)
+ $('#back').onclick=()=>modal.close()
+ modal.querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>{modal.close();start(+b.dataset.track)})
+}
+function home(){
+ cup=null
+ const best=Number(read('best'))
+ app.innerHTML=`<div class="start">
+ <header>${badge}<button class="tool" id="how">Slik spiller du</button></header>
+ <section><div class="eyebrow">Enspiller &nbsp; / &nbsp; Skolecupen</div>
+ <h1>Full <em>fart.</em><br>Friminutt!</h1>
+ <p>Tre baner. Elleve rivaler.<br>Hvem vinner skolecupen?</p>
+ <div id="choose"></div>
+ <div class="action"><button id="cup" class="button">Start cup</button><button id="single" class="button secondary">Enkeltløp</button></div>
+ <div class="duration">3 × 3 min${best>0?' &nbsp; · &nbsp; Din rekord er '+best+' poeng':''}</div>
+ </section>
+ <footer><span><kbd>←</kbd> <kbd>→</kbd> Styr</span><span><kbd>↓</kbd> Brems</span><span><kbd>↑</kbd> Boost</span><span><kbd>Mellomrom</kbd> Sladd</span><span><kbd>Shift</kbd> Skyv</span></footer></div>`
+ mountLanguage($('#choose'),language,code=>{language=code;save('lang',code)})
+ $('#cup').onclick=()=>start(null)
+ $('#single').onclick=showTracks
+ $('#how').onclick=()=>{
+  const modal=panel('<h2>Slik spiller du</h2>'+keys+'<button id="ok" class="button">Skjønner</button>')
+  $('#ok').onclick=()=>modal.close()
+ }
+}
+function start(index){cup=createCup(index);begin()}
+function begin(){
+ unlock();resetKeys();paused=null
+ view=raceView(cup,language,pause,resetKeys,answer)
+ touchControls()
+ origin=performance.now()+3000
+ raf=requestAnimationFrame(run)
+}
+function stop(){
+ cancelAnimationFrame(raf)
+ view?.dispose();view=null;paused=null;resetKeys()
+}
+function pause(){
+ if(!view||paused!==null)return
+ paused=performance.now()
+ cancelAnimationFrame(raf);resetKeys();sound(null)
+ const modal=panel(`<div class="eyebrow">${cup.track.name}</div><h2>Pause</h2>${keys}
+ <div class="action"><button class="button" id="resume">Fortsett</button><button class="tool" id="exit">Til hovedmenyen</button></div>`)
+ function resume(){
+  modal.close();origin+=performance.now()-paused
+  paused=null;unlock();raf=requestAnimationFrame(run)
+ }
+ modal.oncancel=event=>{event.preventDefault();resume()}
+ $('#resume').onclick=resume
+ $('#exit').onclick=()=>{modal.close();stop();home()}
+}
+function advance(now){
+ const t=(now-origin)/1000
+ const target=Math.min(cup.seconds,Math.floor(t*60)/60)
+ const input=[...held.values()].reduce((a,b)=>a|b,0)
+ while(!cup.done&&cup.time<target){
+  cup.step(input|buffered);buffered=0
+ }
+ return t
+}
+function answer(value){
+ if(!view||paused!==null)return
+ const current=cup.cars[0].quiz
+ advance(performance.now())
+ if(cup.cars[0].quiz===current&&!cup.answer(value))view.wrong()
+}
+function run(now){
+ const t=advance(now)
+ if(cup.done){stop();results();return}
+ view.drive(cup.cars,t,now)
+ raf=requestAnimationFrame(run)
+}
+function results(){
+ const final=cup.no===cup.count,single=cup.count===1
+ const place=cup.podium.indexOf(1)+1,points=cup.totals[1]
+ const bestKey=single?'track-'+cup.idx:'best'
+ const best=Number(read(bestKey))||0
+ const value=single?cup.result.find(c=>c.id===1).dist:points
+ if(final&&value>best)save(bestKey,value)
+ const winner=cup.players[cup.podium[0]-1].name
+ const title=place===1?(final?'Du vant!':'Du leder!'):(final?winner+' vant!':winner+' leder')
+ const rows=cup.podium.map((id,i)=>{
+  const player=cup.players[id-1],r=cup.result.find(c=>c.id===id)
+  return `<li class="${id===1?'you':''}"><i>${i+1}.</i><b class="num" style="--paint:${tint(id)}">${id}</b>${player.name}<span>${single?r.dist+' m':'+'+r.gained}</span><strong>${cup.totals[id]} p</strong></li>`
+ }).join('')
+ app.innerHTML=`<header>${badge}<button class="tool" id="menu">Til hovedmenyen</button></header>
+ <section class="standings"><div class="eyebrow">${single?'Enkeltløp':'Løp '+cup.no+' av '+cup.count} &nbsp; / &nbsp; ${cup.track.name}</div>
+ <div class="summary"><div><h1>${title}</h1>
+ <p>Din plassering${single?'':' sammenlagt'} er <b>${place}. plass</b> med ${points} poeng.</p></div>
+ <button class="button" id="next">${final?(single?'Kjør igjen':'Ny cup'):'Start løp '+(cup.no+1)}</button></div>
+ <div class="line spread"><h3>${single?'Resultater':'Sammenlagt'}</h3><b class="aqua">${final?(value>best&&best?'Ny rekord!':'Personlig rekord')+' · '+Math.max(best,value)+(single?' m':' poeng'):'Neste bane · '+tracks[cup.no].name}</b></div>
+ <ol>${rows}</ol></section>`
+ $('#menu').onclick=home
+ $('#next').onclick=()=>{if(final)start(single?cup.idx:null);else if(cup.next())begin()}
+ if(final&&place<=3){
+  const stream=document.createElement('div');stream.className='celebrate';stream.setAttribute('aria-hidden','true')
+  stream.innerHTML=Array.from({length:76},(_,i)=>`<i style="left:${i*37%103}%;background:${tint(i+1)};animation-delay:${i*7%19/10}s"></i>`).join('')
+  app.append(stream);setTimeout(()=>stream.remove(),5100)
+ }
+}
+function press(key,bit){
+ if(!view||paused!==null||cup.cars[0].wait||cup.cars[0].fall)return
+ held.set(key,bit);buffered|=bit
+}
+window.addEventListener('keydown',e=>{
+ if(!view||paused!==null||e.altKey||e.ctrlKey||e.metaKey)return
+ if(e.code==='Escape'){e.preventDefault();pause();return}
+ if(!bits[e.code])return
+ e.preventDefault()
+ if(!e.repeat)press(e.code,bits[e.code])
+})
+window.addEventListener('keyup',e=>held.delete(e.code))
+window.addEventListener('blur',resetKeys)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+function touchControls(){
+ const touch=document.createElement('div')
+ touch.className='touch'
+ for(const [label,bit] of [['←',1],['→',2],['Brems',4],['Sladd',8],['Boost',16],['Skyv',32]]){
+  const btn=document.createElement('button')
+  btn.textContent=label
+  btn.onpointerdown=e=>{e.preventDefault();btn.setPointerCapture(e.pointerId);press(e.pointerId,bit)}
+  btn.onlostpointercapture=e=>held.delete(e.pointerId)
+  touch.append(btn)
+ }
+ $('#hud').append(touch)
+}
+home()
