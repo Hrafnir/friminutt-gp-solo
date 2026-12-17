@@ -4,13 +4,21 @@
 
 Kjør skolecupen mot elleve robotførere. Hvert løp tar tre minutter. Velg **Start cup** for å konkurrere om sammenlagtseieren på alle tre banene, eller velg **Enkeltløp** for å kjøre én bane.
 
-Bilen gir gass selv. Styr med ← og →, brems med ↓ og bruk ↑ for å få ekstra fart. Hold mellomrom i svingen og slipp når sladden er ladet. Shift skyver andre biler unna. Trykk Esc for pause.
+Bilen gir gass selv. Styr med ← og →, brems med ↓ og bruk ↑ for å få ekstra fart. Hold mellomrom i svingen og slipp når sladden er ladet. Trykk Shift når Dytt lyser oransje. Trykk Esc for pause.
 
 Du styrer gjennom hver sving. Slipper du styretastene, holder bilen kursen. Når mer enn halve bilen er utenfor, faller den av. Etter to sekunder fortsetter den fra midten av veien der den kjørte ut.
 
 Velg **Førersete** eller **Bak bilen** på startsiden og bruk C for å bytte mens du kjører. Du kan også [starte med førervisning](https://hrafnir.github.io/friminutt-gp-solo/?kamera=1).
 
 Hver elev kjører sitt eget løp. Du trenger ingen konto, spillkode eller felles nettverk. Når siden er lastet, foregår alt i nettleseren. Spillet lagrer språkvalg og egne rekorder lokalt på enheten.
+
+## Boost og dytt
+
+**Boost** og **Dytt** deler én måler med plass til 100. Alle starter med 35. Måleren fylles under kjøring, raskere ved sladd, i dragsuget bak andre og på turkise felt. Et landet triks gir både umiddelbar fart og mer på måleren.
+
+- **Pil opp eller W** på bakken bruker 30 og gir 1,45 sekunder ekstra fart. Trykk én gang når knappen lyser turkis. I lufta gjør den samme tasten en forlengssalto.
+- **Shift** dytter alle sårbare biler innen 14 meter unna. Knappen lyser oransje og viser antallet. Et treff koster 15 totalt og gir fem sekunder ventetid. Bom er gratis. Bilene er beskyttet de første to sekundene, i lufta, under quiz og ved retur etter uhell.
+- Du kan også klikke på knappene. Bruk **Lyd på** for å dempe motor, vind og andre lydeffekter.
 
 ## Hopptrening
 

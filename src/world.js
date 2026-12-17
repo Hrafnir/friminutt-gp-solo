@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import {tint,obstacle,clamp,jumpY,gap,HALF,rampHeight,driftLevel,fallDuration} from './race.js'
+import {tint,obstacle,clamp,jumpY,gap,HALF,rampHeight,driftLevel,fallDuration,pushCooldown,pushRadius} from './race.js'
 import {landmarks} from './landmarks.js'
 import {rampRise} from './tracks.js'
 import {crashTime} from './tricks.js'
@@ -358,7 +358,33 @@ function buildScene(scene,track,shadow){
  })
 }
 
-function kart(scene,id,shadow){
+// Both exhausts share a mesh. A hot white core tapers into a turquoise
+// plume, fading out before it can cut through the road on a hill.
+function exhaust(){
+ const xyz=[],rgba=[],indices=[]
+ for(const side of [-1,1]){
+  const x=side*.63
+  for(const [z,r,red,alpha] of [[0,.115,1,1],[.44,.205,.54,.98],[1.36,.14,.01,.8],[2.8,.005,0,0]]){
+   for(let i=0;i<=10;i++){
+    const a=i*TAU/10,n=xyz.length/3
+    xyz.push(x+r*Math.cos(a),r*Math.sin(a),z)
+    rgba.push(red,1,.97,alpha)
+    if(i&&z)indices.push(n-12,n-11,n,n,n-1,n-12)
+   }
+  }
+  const j=xyz.length/3
+  xyz.push(x-.15,-.34,0,x+.15,-.34,0,x-.04,-.34,10,x+.04,-.34,10)
+  for(const a of [.95,.95,0,0])rgba.push(0,1,.88,a)
+  indices.push(j,j+1,j+2,j+2,j+1,j+3)
+ }
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+ geo.setAttribute('color',new T.Float32BufferAttribute(rgba,4))
+ geo.setIndex(indices)
+ return new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,transparent:true,side:T.DoubleSide,depthWrite:false,forceSinglePass:true}))
+}
+
+function kart(scene,id,shadow,jet){
  const root=group(scene),body=group(root),c=tint(id)
  const shade=put(root,new T.PlaneGeometry(4.1,5.35),shadow,0,.048,.2,-PI/2)
  smooth(body,dark,0,.35,0,1.9,.4,3.15,.16)
@@ -405,16 +431,13 @@ function kart(scene,id,shadow){
   ctx.fillStyle='#111d32';ctx.fillRect(0,0,w,h);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='italic 900 112px Barlow, sans-serif';ctx.fillText(id,128,93)
  })
  put(body,new T.PlaneGeometry(.93,.41),new T.MeshBasicMaterial({map:number}),0,1.18,1.655)
- const jet=group(body)
- for(const s of [-1,1]){
-  const glow=new T.MeshBasicMaterial({color:0x64ffff,transparent:true,opacity:.86,depthWrite:false})
-  const pipe=cyl(jet,glow,s*.63,.51,2.43,.16,1.34,0,10,.025);pipe.rotation.x=PI/2
-  put(jet,new T.PlaneGeometry(.17,15),new T.MeshBasicMaterial({color:0x1ffffc,transparent:true,opacity:.72,depthWrite:false}),s*.91,.07,9,-PI/2)
- }
- const ring=put(root,new T.RingGeometry(.92,1,52),new T.MeshBasicMaterial({color:0xffe561,side:T.DoubleSide,transparent:true,opacity:.86}),0,.14,0,-PI/2)
+ jet.position.set(0,.51,1.79);body.add(jet)
+ // Keep a short amber outline under the sender as it drives away from the wave.
+ const source=put(body,new T.RingGeometry(1.42,1.74,32),new T.MeshBasicMaterial({color:0xffad54,transparent:true,depthWrite:false}),0,.16,0,-PI/2)
+ source.scale.y=1.26
  const sparks=group(body),sparkColor=new T.MeshBasicMaterial({color:0xff9b28})
  for(let j=0;j<10;j++)box(sparks,j%3?sparkColor:new T.MeshBasicMaterial({color:0xfff3e3}),(j%2?1:-1)*(1+(j%4)*.11),.11+(j%3)*.12,1.3+j*.09,.068,.066,.49)
- return {root,body,sparks,sparkColor,jet,ring,shade}
+ return {root,body,sparks,sparkColor,jet,source,shade}
 }
 
 // The simulator keeps the exact place on the track for recovery. Only the
@@ -425,7 +448,7 @@ function tumble(m,c,f,reduced){
  const out=side*4.6*t,forward=4.2*t
  const y=f.y+(c.fallHeight||0)+2.1*t-11*t*t
  const size=(1-ease(t,1.12,1.42))*ease(y,-.5,.75)
- m.shade.visible=m.jet.visible=m.sparks.visible=m.ring.visible=false
+ m.shade.visible=m.jet.visible=m.sparks.visible=m.source.visible=false
  if(size<=0){m.root.visible=false;return}
  m.root.position.set(f.x+f.rx*out+f.rz*forward,y,f.z+f.rz*out-f.rx*forward)
  const spin=reduced?Math.min(.48,t):t*4.6
@@ -558,6 +581,91 @@ function jumpFX(scene){
  }
 }
 
+function ribbon(scene,count,indices){
+ const geo=new T.BufferGeometry()
+ const attr=size=>new T.BufferAttribute(new Float32Array(count*size),size).setUsage(T.DynamicDrawUsage)
+ const xyz=attr(3),rgba=attr(4)
+ geo.setAttribute('position',xyz);geo.setAttribute('color',rgba);geo.setIndex(indices)
+ const mesh=put(scene,geo,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true,transparent:true,depthWrite:false,forceSinglePass:true}))
+ mesh.frustumCulled=false
+ return {mesh,xyz,rgba}
+}
+
+// Burst from the point of contact, independently of the moving kart. The
+// driver's own kart is hidden in the cockpit, but the wave is still visible.
+// Sample in road coordinates so the radius matches the hit test in a bend.
+function pushFX(scene,track,capacity,reduced){
+ const anchors=new Map(),indices=[],steps=48
+ const bands=[[1.9,0xff7220,0],[.55,0xff8c28,.72],[.26,0xfff4bb,1],[0,0xffad54,.9]]
+ const stride=bands.length
+ const circle=Array.from({length:steps+1},(_,i)=>[Math.cos(i*TAU/steps),Math.sin(i*TAU/steps)])
+ const colors=bands.map(b=>new T.Color(b[1]))
+ for(let k=0;k<capacity;k++)for(let j=0;j<steps;j++){
+  for(let i=1;i<stride;i++){
+   const n=(k*circle.length+j)*stride+i
+   indices.push(n-1,n,n+stride,n+stride,n+stride-1,n-1)
+  }
+ }
+ const {mesh,xyz,rgba}=ribbon(scene,capacity*circle.length*stride,indices)
+ return (list,player)=>{
+  let n=0
+  for(const car of list){
+   const age=pushCooldown-car.cool
+   if(!car.active||car.wait||!(age>=0&&age<.55)){anchors.delete(car.id);continue}
+   if(Math.abs(gap(car.s,player.s,track.len))>65)continue
+   // A remote activation can first arrive partway through the animation.
+   if(!anchors.has(car.id))anchors.set(car.id,{
+    s:car.s-car.v*Math.cos(car.heading)*age,x:clamp(car.x-car.u*age,-HALF,HALF)
+   })
+   const start=anchors.get(car.id),fade=1-ease(age,.25,.55)
+   const radius=reduced?pushRadius:pushRadius-(pushRadius-1.6)*Math.max(0,1-age/.38)**2
+   for(const [ds,dx] of circle)for(let i=0;i<stride;i++){
+    const r=Math.max(.2,radius-bands[i][0]),s=start.s+r*ds
+    const x=clamp(start.x+r*dx,-HALF,HALF),f=track.frame(s,x)
+    const color=colors[i],edge=ease(HALF-Math.abs(x),0,.35)
+    xyz.setXYZ(n,f.x,f.y+rampHeight(track,{s,x})+.16,f.z)
+    rgba.setXYZW(n++,color.r,color.g,color.b,fade*edge*bands[i][2])
+   }
+  }
+  mesh.visible=n>0
+  if(n){
+   mesh.geometry.setDrawRange(0,n/(circle.length*stride)*steps*(stride-1)*6)
+   xyz.needsUpdate=rgba.needsUpdate=true
+  }
+ }
+}
+
+// Keep the vanishing lines in the outer fifth on either side of the view.
+// A short initial rush settles to a softer stream while boost is active.
+function boostFX(scene,camera){
+ const indices=[],count=36
+ for(let j=0;j<count*4;j+=4)indices.push(j,j+1,j+2,j+2,j+1,j+3)
+ const {mesh,xyz,rgba}=ribbon(scene,count*4,indices)
+ mesh.material.fog=false
+ let started=null
+ return (active,now,speed)=>{
+  mesh.visible=active
+  if(!active){started=null;return}
+  started??=now
+  const age=(now-started)/1000,surge=1-ease(age,.06,.44)
+  const half=Math.tan(camera.fov*PI/360)
+  mesh.position.copy(camera.position);mesh.quaternion.copy(camera.quaternion)
+  mesh.scale.set(half*camera.aspect,half,1)
+  for(let i=0;i<count;i++){
+   const side=i%2?1:-1,y=(i*.382%1-.5)*1.91
+   const q=(i*.731+age*(2.5+i%5*.28))%1
+   const r=.62+q*.55,length=.10+(i%4)*.028+surge*.08
+   const width=.0025+(i%3)*.0016
+   const alpha=ease(q,0,.22)*(1-ease(q,.6,1))*(.13+.21*speed+.29*surge)
+   const j=i*4,tip=r+length
+   xyz.setXYZ(j,side*r,r*y-width*.2,-1);xyz.setXYZ(j+1,side*r,r*y+width*.2,-1)
+   xyz.setXYZ(j+2,side*tip,tip*y-width,-1);xyz.setXYZ(j+3,side*tip,tip*y+width,-1)
+   for(let k=j;k<j+4;k++)rgba.setXYZW(k,i%3?.02:.87,1,.94,k<j+2?0:alpha)
+  }
+  xyz.needsUpdate=rgba.needsUpdate=true
+ }
+}
+
 // A small, camera-local 3D cockpit keeps the rim and gloves clear of the
 // ground and nearby vehicles. Build it only on the first switch to this view.
 function cockpit(camera,id){
@@ -640,7 +748,7 @@ export function renderer(canvas){
  const gl=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false})
  gl.outputColorSpace=T.SRGBColorSpace
  const camera=new T.PerspectiveCamera(62,1,.12,550)
- let scene,objects,track,cars,ratio=1,previous=0,scaleTime=0,seenFrames=0,rig,markers,interior,effects
+ let scene,objects,track,cars,ratio=1,previous=0,scaleTime=0,seenFrames=0,rig,markers,interior,effects,waves,rush
  const reduced=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
  function resize(){
   const w=canvas.clientWidth||innerWidth,h=canvas.clientHeight||innerHeight
@@ -651,7 +759,7 @@ export function renderer(canvas){
   if(!scene)return
   scene.traverse(m=>{if(m.isInstancedMesh)m.dispose();m.geometry?.dispose();m.material?.map?.dispose();m.material?.dispose();m.shadow?.dispose()})
   interior?.root.removeFromParent();interior=null;camera.removeFromParent()
-  scene=null;cars=null;effects=null
+  scene=null;cars=null;effects=null;waves=null;rush=null
  }
  function load(route,ids,withQuiz=false){
   clear();track=route;scene=new T.Scene()
@@ -669,7 +777,8 @@ export function renderer(canvas){
    const g=c.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'#120c1cd6');g.addColorStop(.52,'#120c1c99');g.addColorStop(1,'#120c1c00');c.fillStyle=g;c.fillRect(0,0,128,128)
   })})
   objects=buildScene(scene,track,shadow)
-  if(!reduced)effects=jumpFX(scene)
+  waves=pushFX(scene,track,ids.length,reduced)
+  if(!reduced){effects=jumpFX(scene);rush=boostFX(scene,camera)}
   markers=withQuiz?gates.map(fraction=>{
    const mark=group(scene),s=fraction*track.len
    for(const side of [-1,1]){
@@ -688,7 +797,8 @@ export function renderer(canvas){
    bake(mark)
    return mark
   }):[]
-  cars=new Map(ids.map(id=>[id,kart(scene,id,shadow)]))
+  const jet=exhaust()
+  cars=new Map(ids.map(id=>[id,kart(scene,id,shadow,jet.clone())]))
   previous=0;scaleTime=0;seenFrames=0;ratio=1;rig=null;resize()
  }
  function draw(list,player,t,now,firstPerson=false){
@@ -728,12 +838,15 @@ export function renderer(canvas){
    pose(m,o,ramp,slope,t,reduced)
    m.shade.visible=!ramp
    m.shade.scale.setScalar(1+Math.min(.75,height*.035))
-   m.jet.visible=o.boost>.01&&!height&&!o.crash
+   m.jet.visible=o.boost>.01&&!o.jump&&!o.crash
+   if(m.jet.visible&&!reduced)m.jet.scale.z=.85+o.v*.007+.085*Math.sin(47*t+o.id)
+   m.source.visible=o.cool>pushCooldown-.68&&!o.crash&&!o.jump
+   if(m.source.visible)m.source.material.opacity=1-ease(pushCooldown-o.cool,.36,.68)
    m.sparks.visible=(o.drift>0||o.hit>0)&&!height
    m.sparks.position.z=Math.sin(47*t)*.28
    m.sparkColor.color.set([0xff9b28,0x3cfcff,0xf478ff,0xff3269][driftLevel(o.drift)])
-   m.ring.visible=o.cool>4.45&&!o.crash;m.ring.scale.setScalar(1+Math.max(0,5-o.cool)*24)
   }
+  waves(list,c)
   effects?.(c,cars.get(c.id),now,dt)
   // Look over the edge for the first second, then settle over the return
   // point. The horizon never inherits the kart's roll.
@@ -791,8 +904,10 @@ export function renderer(canvas){
    camera.lookAt(aim)
    camera.rotateZ(rig.lean)
   }else camera.rotation.set(T.MathUtils.lerp(pitch,sight,seat),-rig.yaw,rig.lean,'YXZ')
-  const fov=reduced?66+seat*8:57+fast*13+seat*8+rig.sky*3+(c.boost?6:0)
-  camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*6))
+  const boosting=c.boost>0&&!falling&&!crashed&&!c.wait
+  const fov=reduced?66+seat*8:57+fast*13+seat*8+rig.sky*3+(boosting?7.5:0)
+  camera.fov+=(fov-camera.fov)*(1-Math.exp(-dt*(boosting&&!reduced?10:6)))
+  rush?.(boosting&&!stunt,now,fast)
   if(driver){
    interior.update(c,bounce)
    interior.root.position.y-=(1-ease(seat,.65,1))*.41

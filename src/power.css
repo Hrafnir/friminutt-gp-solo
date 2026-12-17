@@ -1,0 +1,79 @@
+#hud .speed.power{
+ --gold:#ffad54;--fuel:#50f4e7;--ink:#071528;
+ font-size:clamp(14px,min(1.15vw,2.02vh),22px);
+ border:1px solid #b4def938;border-top:3px solid #91acc7;box-shadow:0 .4em 1.3em #06142859;
+ background:linear-gradient(135deg,#0a2036f7,#091427f5 80%);min-width:0;
+ padding:.65em .8em .83em;width:22em;border-radius:.85em;transform:none;bottom:3.1vh;right:2.3vw
+}
+#hud .speed.power.firing{border-color:var(--fuel);box-shadow:0 0 1.3em #32f4ff70,inset 0 .3em 1.1em #0bbecc2e}
+.powerHead,.bank>div:first-child,.abilities button span,.velocity,.flightStats{display:flex;align-items:center}
+.powerHead{gap:1em;justify-content:space-between}
+.power .bank{flex:1;font-size:1em;font-weight:850;text-transform:uppercase;line-height:1}
+.bank svg{width:1em;height:1.15em;fill:var(--fuel);margin-right:.28em}
+.bank b{margin-left:auto;color:var(--fuel);font-variant-numeric:tabular-nums}
+.power .energy{height:.72em;border-radius:3px;background:#344765;position:relative;margin:.47em 0 0}
+.power .energy i{background:var(--fuel);transform-origin:left}
+.power .energy:before,.power .energy:after{content:'';position:absolute;inset:0 auto 0 var(--push);width:2px;background:#0b1932;z-index:1}
+.power .energy:after{left:var(--boost)}
+#hud .power .velocity .big{font-size:3.05em;line-height:1;letter-spacing:-.03em}
+.power .velocity{gap:.42em;align-items:flex-end;justify-content:end;min-width:7em}
+.power .velocity small{font-size:.86em;padding-bottom:.28em;color:#d6e3f6}
+.firing .velocity b{color:var(--fuel)}
+.abilities{display:flex;gap:.5em;margin-top:.66em}
+.abilities button{
+ --accent:var(--fuel);border:1px solid #657c98aa;border-radius:.52em;padding:.45em .45em .4em;
+ flex:1;font-size:1em;pointer-events:auto;background:#1d3049;color:#e8f1ff;white-space:nowrap;
+ box-shadow:0 2px #060e1c;font-weight:800;touch-action:manipulation
+}
+.abilities button#pulse{--accent:var(--gold)}
+.abilities button:disabled{opacity:1;cursor:default}
+.abilities button span{justify-content:center;gap:.39em}
+.abilities button i{font-style:normal;font-weight:800;font-size:.93em;color:var(--accent)}
+.abilities button b{text-transform:uppercase;font:var(--cond);font-size:1.56em}
+.abilities button strong{display:block;margin-top:.33em;color:#bdd0e7;font-size:.95em;line-height:1.18}
+.abilities button kbd{display:inline-grid;place-items:center;min-width:1.72em;height:1.65em;padding:0 .25em;
+ font:900 1em/1 DM,system-ui,sans-serif;border:1px solid #c6dcf58a;box-shadow:0 2px #091528;color:white;margin:0;background:#0b1830;border-radius:.27em}
+.abilities #booster kbd{font-size:1.38em;height:1.2em;min-width:1.25em}
+.abilities button[data-state=ready]{color:var(--ink);background:var(--accent);border-color:var(--accent)}
+.abilities button[data-state=ready] :is(strong,i){color:var(--ink)}
+.abilities button[data-state=ready] kbd{color:var(--accent);box-shadow:0 2px #03111e55;border-color:var(--ink)}
+.abilities button[data-state=ready]:hover{filter:brightness(1.13)}
+.abilities button[data-state=active]{color:var(--accent);border-color:currentColor;background:#0b2037}
+.abilities button[data-state=active] strong{color:var(--accent)}
+.abilities[hidden],.flightStats[hidden]{display:none}
+.flightStats{justify-content:space-around;gap:1em;border-top:1px solid #b9def83b;font-weight:800;color:var(--fuel);margin-top:.65em;padding:.5em 0 0}
+#hud.jumpSchool .speed.power{width:19em}
+.jumpSchool .abilities button{display:flex;align-items:center;justify-content:space-evenly}
+.jumpSchool .abilities button strong{margin:0}
+#hud .fx:not(:empty){background:#08162cec;border-radius:.28em;transform:translateX(-50%) skew(-6deg);padding:.27em .67em;color:#fff}
+.pushNotice{position:absolute;right:0;bottom:calc(100% + .5em);color:#061429;background:var(--gold);font:var(--cond);font-size:1.55em;letter-spacing:.01em;border-radius:.35em;padding:.38em .7em;text-transform:uppercase;box-shadow:0 .16em .45em #0615273f}
+#hud .fx[data-kind=boost]{background:var(--t);color:#091528;text-shadow:none}
+@media(max-width:1120px),(max-height:590px){
+ #hud .speed.power{font-size:13px;right:1.5vw}
+ #hud .help{font-size:13px}
+}
+@media(max-width:970px){#hud .help{display:none}}
+@media(max-width:720px),(max-height:490px){
+ #hud .speed.power{font-size:12px;width:19.6em;padding:.5em}
+ .abilities button{padding:.33em .2em}
+ .abilities button b{font-size:1.35em}
+ #hud .power .velocity .big{font-size:2.36em}
+ .power .velocity{min-width:5em}
+ .powerHead{gap:.65em}
+}
+@media(max-width:490px){
+ #hud .mini{width:24vw;height:19vw}
+ #hud.jumpSchool .goals{bottom:calc(5vh + 116px)}
+}
+@media(pointer:coarse){
+ #hud:has(.touch) .speed.power{bottom:calc(5vh + clamp(48px,9vh,80px))}
+}
+
+@media(min-width:851px) and (max-width:1120px){
+ .trickHint{font-size:12px;gap:.6em;padding:.7em;left:46%}
+ .trickHint strong{display:none}
+}
+@media(max-width:920px) and (min-width:651px) and (pointer:fine){
+ .trickHint{display:flex;bottom:auto;top:calc(4.6vh + 115px);left:50%}
+}
+@media(max-height:490px) and (max-width:920px){.trickHint{display:none}}

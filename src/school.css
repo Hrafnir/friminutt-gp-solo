@@ -1,0 +1,23 @@
+#hud.jumpSchool .help,.jumpSchool .mini{display:none}
+.goals{bottom:4vh;left:2.4vw;display:grid;gap:.45em;padding:1em;color:#dbe8fa;background:#08162aea;border-radius:13px;pointer-events:auto;font-size:clamp(12px,1.05vw,18px);font-weight:700}
+.goals b{font:var(--cond);font-size:1.7em;color:#ffd064;text-transform:uppercase}
+.goals span:before{content:"";display:inline-block;width:.6em;height:.6em;border:1px solid #7a96b5;border-radius:50%;margin-right:.6em}
+.goals .earned{color:var(--t)}
+.goals .earned:before{background:currentColor;border-color:currentColor}
+.goals button{margin-top:.45em;padding:4px 9px;font-size:.95em}
+.jumpSchool .timer{font-size:clamp(24px,2.5vw,64px)}
+@media(max-width:970px){.jumpSchool .timer{display:none}}
+@media(pointer:coarse){.goals{bottom:calc(5vh + clamp(48px,9vh,80px))}.trickAir .touch button{font-size:12px;overflow-wrap:anywhere}.jumpSchool .goals button{display:none}}
+@media(max-height:540px){.goals{font-size:11px}.goals b{display:none}}
+.goals{font-size:clamp(14px,1.06vw,18px)}
+.goals button{font-size:1em}
+.goals kbd{font:800 .95em/1 DM,system-ui,sans-serif;background:#263950;border:1px solid #7d8fa7;border-radius:4px;padding:.08em .38em;box-shadow:none}
+.warmup .position{font-size:clamp(22px,2.3vw,46px);padding:.33em .66em .44em;line-height:1;border-color:var(--t)}
+.warmup .position i{display:inline-block;width:.37em;height:.37em;margin:0 .14em .09em 0;border-radius:50%;background:var(--t)}
+.warmup .position span{display:block;margin-top:.34em;color:#deecff;font:700 clamp(13px,1.1vw,20px)/1.15 DM,system-ui,sans-serif;text-transform:none}
+#hud.warmup .hudBtn{display:flex}
+#hud.warmup .hudBtn #backToLobby{background:#0a1528ef}
+#drive[hidden]{display:none}
+#hud .map{width:100%;height:77%;top:10%}
+@media(max-width:540px){.goals{font-size:12px}.warmup .position{font-size:21px}}
+@media(max-height:540px){.goals{font-size:12px}}

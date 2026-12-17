@@ -1,4 +1,4 @@
-import {bits,course,tint,tracks} from './race.js'
+import {bits,course,tint,tracks,boostCost,pushCost,pushRadius,pushCooldown} from './race.js'
 import {createCup,jumpSchool} from './cup.js'
 import {mountLanguage} from './quiz-ui.js'
 import {raceView} from './view.js'
@@ -23,9 +23,10 @@ function panel(html){
 }
 const keys=`<div class="instructions">
  <p>Bilen gir gass selv. Du må styre gjennom hver sving. Hvis mer enn halve bilen havner utenfor, mister du to sekunder.</p>
- <div><kbd>← →</kbd> Styr</div><div><kbd>↓</kbd> Brems</div><div><kbd>↑</kbd> Boost</div>
+ <div><kbd>← →</kbd> Styr</div><div><kbd>↓</kbd> Brems</div><div><kbd>↑ / W</kbd> Trykk én gang på bakken for boost (−${boostCost})</div>
  <div><kbd>Mellomrom</kbd> Hold i svingen og slipp for ekstra fart</div>
- <div><kbd>Shift</kbd> Skyv andre biler unna</div>
+ <div><kbd>Shift</kbd> Dytt biler innen ${pushRadius} meter (−${pushCost} ved treff)</div>
+ <p>Begge bruker boostmåleren. Triks, sladd, dragsug og turkise felt fyller den opp. Dytt lyser oransje når du kan treffe. Du kan dytte igjen etter ${pushCooldown} sekunder.</p>
  <div><kbd>C · Esc</kbd> Bytt kamera · Pause</div>
  <h3 class="aqua">I lufta</h3>
  <div><kbd>↑ / ↓</kbd> Salto forlengs eller baklengs</div>
@@ -61,7 +62,7 @@ function home(){
  <div class="duration">3 × 3 min${best>0?' · Rekord '+best+' p':''}
  <button id="jumps"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M3 13l9-8 9 8M3 21l9-8 9 8"/></svg>Hopptrening</button></div>
  </section>
- <footer><span><kbd>←</kbd> <kbd>→</kbd> Styr</span><span><kbd>↓</kbd> Brems</span><span><kbd>↑</kbd> Boost</span><span><kbd>Mellomrom</kbd> Sladd</span><span><kbd>Shift</kbd> Skyv</span></footer></div>`
+ <footer><span><kbd>←</kbd> <kbd>→</kbd> Styr</span><span><kbd>↓</kbd> Brems</span><span><kbd>↑</kbd> Boost</span><span><kbd>Mellomrom</kbd> Sladd</span><span><kbd>Shift</kbd> Dytt</span></footer></div>`
  mountLanguage($('#choose'),language,code=>{language=code;save('lang',code)})
  mountCamera($('#preferences'))
  $('#cup').onclick=()=>start(null)
@@ -75,7 +76,7 @@ function home(){
 function start(index){cup=createCup(index);begin()}
 function begin(){
  unlock();resetKeys();paused=null
- view=raceView(cup,language,pause,resetKeys,answer,()=>{stop();home()},retry)
+ view=raceView(cup,language,pause,resetKeys,answer,()=>{stop();home()},retry,bit=>{buffered|=bit})
  touchControls()
  origin=performance.now()+(cup.training?900:3000)
  raf=requestAnimationFrame(run)
@@ -169,7 +170,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
 function touchControls(){
  const touch=document.createElement('div')
  touch.className='touch'
- for(const [label,bit,air] of [['←',1],['→',2],['Brems',4,'Bakover'],['Sladd',8,'Stopp spinn'],['Boost',16,'Forover'],['Skyv',32],['Rull V',64],['Rull H',128]]){
+ for(const [label,bit,air] of [['←',1],['→',2],['Brems',4,'Bakover'],['Sladd',8,'Stopp spinn'],['Boost',16,'Forover'],['Dytt',32],['Rull V',64],['Rull H',128]]){
+  if(cup.training&&bit===32)continue
   const btn=document.createElement('button')
   if(bit===32)btn.className='onlyRoad'
   if(bit>=64)btn.className='onlyAir'

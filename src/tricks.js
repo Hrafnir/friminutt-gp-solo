@@ -4,7 +4,7 @@ const rad=Math.PI/180
 export const crashTime=1.4
 export const trickFields=['flip','roll','spinF','spinR','airtime','flight','crash','award','reward','lock']
 export const neutral=Object.fromEntries(trickFields.map(k=>[k,0]))
-const shared=4|8|16
+const shared=4|8|16|32
 const named=(n,word)=>n>2?n+' × '+word:n===2?'Dobbel '+word:word
 
 export function evaluateTrick(c){
@@ -64,6 +64,8 @@ export function touchDown(c,key){
    c.reward=reward
    c.award=1.8
    c.boost+=reward
+   // Keep the immediate speed reward and bank fuel for later actions.
+   c.energy=Math.min(100,c.energy+Math.round(reward*10))
   }else c.flip=c.roll=0
  }
 }

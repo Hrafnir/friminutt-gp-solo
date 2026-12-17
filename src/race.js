@@ -8,6 +8,7 @@ export const tint=id=>colors[(id-1)%colors.length]
 export const clock=t=>[Math.floor(Math.max(0,t)/60),Math.floor(Math.max(0,t)%60)].map(n=>('0'+n).slice(-2)).join(':')
 export const bits={ArrowLeft:1,KeyA:1,ArrowRight:2,KeyD:2,ArrowDown:4,KeyS:4,Space:8,ArrowUp:16,KeyW:16,ShiftLeft:32,ShiftRight:32,KeyQ:64,KeyE:128}
 export const controlMask=Object.values(bits).reduce((a,b)=>a|b,0)
+export const boostCost=30,pushCost=15,pushRadius=14,pushCooldown=5,pushDelay=2
 export const fallDuration=2
 export function obstacle(track,h,t){
  const phase=t*(track.index===1?1.65:.93)+h.i*9
@@ -45,6 +46,16 @@ function fellOff(c){
  return true
 }
 const ghost=c=>c.wait>0||c.fall>0||c.merge>0||c.crash>0
+// Used by both the proximity indicator and the authoritative race. The
+// input map can already include a new driver before that driver's first tick.
+export function pushTargets(c,cars,length,controls){
+ return cars.filter(o=>{
+  if(o===c||o.hit>0||o.jump>0||ghost(o))return false
+  if(controls?controls[o.id]==null:!o.active)return false
+  const d=gap(o.s,c.s,length)
+  return d*d+(o.x-c.x)**2<=pushRadius**2
+ })
+}
 // The track frame is only a coordinate system. Moving between frames must
 // preserve the kart's compass bearing, including when crossing the lap seam.
 export function changeFrame(heading,from,to){
@@ -100,14 +111,17 @@ export function raceStep(cars,track,t,dt,controls,authoritative=true) {
   const road=track.frame(c.s,c.x),air=c.jump>0,brake=!air&&!!(key&4)
   const bend=road.k*.64+track.frame(c.s+Math.min(8,c.v*.24)).k*.36
   for(const k of ['boost','hit','cool','land','slip'])c[k]=Math.max(0,c[k]-dt)
-  if(!air&&key&16&&c.energy>=32&&!c.boost){c.boost=1.45;c.energy-=32}
-  if(!air&&key&32&&!c.cool&&c.energy>=22&&t>2&&!c.merge){
-   c.cool=5;c.energy-=22
-   for(const o of cars){
-    if(o===c||o.hit>0||o.jump>0||ghost(o))continue
-    const d=gap(o.s,c.s,L)
-    if(d*d+(o.x-c.x)**2<14**2){
-     o.u=16*Math.sign(o.x-c.x||o.id-c.id);o.v*=.77;o.hit=.68
+  // One purchase per press, including when a key is held across a cooldown.
+  // In the air the same up key still controls continuous rotation.
+  if(!air)c.lock|=key&(16|32)
+  if(!air&&key&16&&c.energy>=boostCost&&!c.boost){c.boost=1.45;c.energy-=boostCost}
+  if(!air&&key&32&&!c.cool&&c.energy>=pushCost&&t>=pushDelay&&!c.merge){
+   const targets=pushTargets(c,cars,L,controls)
+   if(targets.length){
+    c.cool=pushCooldown;c.energy-=pushCost
+    for(const o of targets){
+     o.v*=.77;o.hit=.68
+     o.u=o.v*Math.sin(o.heading)+16*Math.sign(o.x-c.x||o.id-c.id)
     }
    }
   }

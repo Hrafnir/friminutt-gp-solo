@@ -15,17 +15,6 @@ kbd{display:inline-block;min-width:1.8em;margin-right:2px;text-align:center;back
 .instructions h3{margin-top:15px}
 .onlyAir,.trickAir .onlyRoad{display:none}
 .trickAir .onlyAir{display:inline-block}
-#hud.jumpSchool .help,.jumpSchool .mini{display:none}
-.goals{bottom:4vh;left:2.4vw;display:grid;gap:.45em;padding:1em;color:#dbe8fa;background:#08162aea;border-radius:13px;pointer-events:auto;font-size:clamp(12px,1.05vw,18px);font-weight:700}
-.goals b{font:var(--cond);font-size:1.7em;color:#ffd064;text-transform:uppercase}
-.goals span:before{content:"";display:inline-block;width:.6em;height:.6em;border:1px solid #7a96b5;border-radius:50%;margin-right:.6em}
-.goals .earned{color:var(--t)}
-.goals .earned:before{background:currentColor;border-color:currentColor}
-.goals button{margin-top:.45em;padding:4px 9px;font-size:.95em}
-.jumpSchool .timer{font-size:clamp(24px,2.5vw,64px)}
-@media(max-width:970px){.jumpSchool .timer{display:none}}
-@media(pointer:coarse){.goals{bottom:calc(5vh + clamp(48px,9vh,80px))}.trickAir .touch button{font-size:12px;overflow-wrap:anywhere}.jumpSchool .goals button{display:none}}
-@media(max-height:540px){.goals{font-size:11px}.goals b{display:none}}
 .panel{width:min(525px,94vw);max-height:92dvh;border:1px solid #516179;border-radius:20px;padding:clamp(18px,3vw,38px);color:white;background:linear-gradient(155deg,#223553,#0f1b2f 55%);box-shadow:0 32px 90px #02061270}
 .panel::backdrop{background:#030b1ac7}
 .panel p{margin:12px 0 21px;line-height:1.5;color:#ccdbe9}
