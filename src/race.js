@@ -19,7 +19,7 @@ export function obstacle(track,h,t){
 export function spawn(ids,round=0,withQuiz=false){
  return ids.map((id,i)=>{
   const cell=(i+round*7)%ids.length, row=Math.floor(cell/5)
-  return {id,s:-row*4.7,x:((cell%5)-2)*3.9,v:0,u:0,energy:35,boost:0,hit:0,cool:0,drift:0,jump:0,slip:0,draft:0,turn:0,active:false,heading:0,vy:0,driftDir:0,land:0,quiz:withQuiz?0:-1,wait:0,merge:0,fall:0,fallHeight:0,...neutral}
+  return {id,s:-row*4.7,x:((cell%5)-2)*3.9,v:0,u:0,energy:35,boost:0,hit:0,cool:0,drift:0,jump:0,slip:0,draft:0,turn:0,active:false,heading:0,vy:0,driftDir:0,land:0,quiz:withQuiz?0:-1,wait:0,merge:0,fall:0,fallHeight:0,finish:0,...neutral}
  })
 }
 // Keep the learner on a straight approach to the first jump, even when
@@ -36,7 +36,10 @@ export const jumpY=c=>Math.max(0,c.jump)
 // following bend. Use stronger downforce at the top end of the speed range.
 export const gravity=v=>31+Math.max(0,v-30)*.70
 export const driftLevel=charge=>charge>=1.55?3:charge>=.98?2:charge>=.46?1:0
-export const ranking=cars=>cars.slice().sort((a,b)=>Number(b.active)-Number(a.active)||b.s-a.s||a.id-b.id)
+export const ranking=cars=>cars.slice().sort((a,b)=>{
+ if(a.finish||b.finish)return (a.finish||Infinity)-(b.finish||Infinity)||a.id-b.id
+ return Number(b.active)-Number(a.active)||b.s-a.s||a.id-b.id
+})
 // Crossing the centre past the painted edge means more than half is outside.
 // Keep s (including completed laps) and x fixed for the renderer.
 function fellOff(c){
@@ -45,7 +48,7 @@ function fellOff(c){
   turn:0,heading:0,boost:0,draft:0,drift:0,driftDir:0,hit:0,slip:0,merge:0})
  return true
 }
-const ghost=c=>c.wait>0||c.fall>0||c.merge>0||c.crash>0
+const ghost=c=>c.finish>0||c.wait>0||c.fall>0||c.merge>0||c.crash>0
 // Used by both the proximity indicator and the authoritative race. The
 // input map can already include a new driver before that driver's first tick.
 export function pushTargets(c,cars,length,controls){
@@ -79,9 +82,10 @@ function travel(c,track,road,dt,angle,kick,air){
  c.u=c.v*Math.sin(c.heading)+kick
  return ds
 }
-export function raceStep(cars,track,t,dt,controls,authoritative=true) {
+export function raceStep(cars,track,t,dt,controls,authoritative=true,laps=0) {
  const L=track.len
  for(const c of cars){
+  if(c.finish)continue
   if(c.crash>0){recover(c,dt);continue}
   if(c.award>0){
    c.award=Math.max(0,c.award-dt)
@@ -90,7 +94,12 @@ export function raceStep(cars,track,t,dt,controls,authoritative=true) {
   if(c.fall>0){
    c.fall-=dt
    c.cool=Math.max(0,c.cool-dt)
-   if(c.fall<1e-8)Object.assign(c,{fall:0,fallHeight:0,x:0,v:20,merge:1})
+   if(c.fall<1e-8){
+    // Falling sideways into a gap also needs a solid road on recovery.
+    const pad=track.gapAt?.(c.s)
+    if(pad)c.s+=gap(pad.s,c.s,L)+pad.boostGap+4
+    Object.assign(c,{fall:0,fallHeight:0,boostGap:0,x:0,v:pad?10:20,merge:1})
+   }
    continue
   }
   if(c.wait>0){
@@ -109,6 +118,15 @@ export function raceStep(cars,track,t,dt,controls,authoritative=true) {
   if(key!=null)c.active=true
   const steer=Number(!!(key&2))-Number(!!(key&1))
   const road=track.frame(c.s,c.x),air=c.jump>0,brake=!air&&!!(key&4)
+  if(!air&&!c.award)c.targetRoll=0
+  // The run-up guarantees fuel for one boost, never the boost itself.
+  // Latch a boost used in the marked zone even if a rival slows us down.
+  const approach=!air&&track.gaps?.find(p=>{
+   const d=gap(p.s,c.s,L)
+   return d>=0&&d<=p.chargeAt
+  })
+  if(!air&&!approach)c.boostGap=0
+  if(approach&&!c.boostGap&&!c.boost)c.energy=Math.max(c.energy,boostCost)
   const bend=road.k*.64+track.frame(c.s+Math.min(8,c.v*.24)).k*.36
   for(const k of ['boost','hit','cool','land','slip'])c[k]=Math.max(0,c[k]-dt)
   // One purchase per press, including when a key is held across a cooldown.
@@ -161,23 +179,35 @@ export function raceStep(cars,track,t,dt,controls,authoritative=true) {
   }
   const ds=travel(c,track,road,dt,c.heading-rotation*.5,kick,air)
   if(fellOff(c))continue
+  if(approach&&c.boost&&gap(approach.s,c.s,L)<=approach.armAt)c.boostGap=approach.boostGap
   const landing=track.frame(c.s+ds,c.x)
   if(air){
    const g=gravity(c.v)
    c.jump=Math.max(0,road.y+c.jump+(c.vy-g*dt*.5)*dt-landing.y)
    c.vy-=g*dt
    rotateTrick(c,key,dt)
-   if(c.jump<1e-7){
-    touchDown(c,raw)
-    if(c.crash){c.s+=ds;continue}
+  }
+  // Only solid deck can catch a landing. Also catch a kart pushed or
+  // driven backwards over the far edge, without awarding a trick.
+  if(c.jump<1e-7&&track.gaps?.length){
+   const hole=track.gapAt(air?c.s+ds:c.s)
+   if(hole){
+    if(air)c.s+=ds
+    Object.assign(c,neutral,{boostGap:hole.boostGap,fall:fallDuration,fallHeight:0,v:0,u:0,vy:0,jump:0,land:0,
+     turn:0,heading:0,boost:0,draft:0,drift:0,driftDir:0,hit:0,slip:0,merge:0})
+    continue
    }
+  }
+  if(air&&c.jump<1e-7){
+   touchDown(c,raw)
+   if(c.crash){c.s+=ds;continue}
   }
   if(!air)for(const p of track.pads){
    const d=gap(p.s,c.s,L)
-   if(d>=0&&d<ds&&Math.abs(c.x-p.x)<(p.jump?p.width/2:2.95)){
+   if(d>=0&&d<ds&&(p.width===2*HALF||Math.abs(c.x-p.x)<(p.jump?p.width/2:2.95))){
     if(p.jump){
      // The ramp gives slow karts enough lift. It never changes direction.
-     c.v=clamp(c.v,26,38)
+     c.v=p.boostGap?(c.boostGap||c.boost?38:clamp(c.v,26,32)):clamp(c.v,26,38)
      c.u=c.v*Math.sin(c.heading)
      const target=track.frame(c.s+ds+c.v*p.flight,c.x)
      takeOff(c,p,landing,target,raw,gravity(c.v))
@@ -197,6 +227,13 @@ export function raceStep(cars,track,t,dt,controls,authoritative=true) {
    }
   }
   c.s+=ds
+  if(authoritative&&laps>0&&ds>0&&c.s>=L*laps){
+   // Interpolate within this 60 Hz step, so order is independent of grid ID.
+   const finish=t+dt*clamp(1-(c.s-L*laps)/ds,0,1)
+   Object.assign(c,neutral,{finish:Math.max(.000001,finish),s:L*laps,v:0,u:0,vy:0,
+    jump:0,land:0,boost:0,drift:0,driftDir:0,turn:0,hit:0,draft:0,slip:0})
+   continue
+  }
   if(authoritative&&c.quiz>=0&&!c.jump){
    crossGate(c,L)
    if(c.wait>0)c.heading=changeFrame(c.heading,landing,track.frame(c.s))
@@ -237,7 +274,7 @@ export function score(cars,previous={},bonus=false){
   const gained=!car.active||bonus?0:Math.max(25,order.length)-i+([5,3,2][i]||0)
   const id=car.id
   totals[id]=(previous[id]||0)+gained
-  return {id,gained,dist:Math.round(car.s),active:car.active}
+  return {id,gained,dist:Math.round(car.s),active:car.active,finish:car.finish||0}
  })
  // Ties go to the highest finisher in the most recent championship race.
  const podium=result.map(c=>c.id).sort((a,b)=>totals[b]-totals[a])
@@ -247,13 +284,16 @@ export const fields=['id','s','x','v','u','energy','boost','hit','cool','drift',
 const quizFields=[...fields,'quiz','wait']
 const fallFields=[...quizFields,'fall','fallHeight','merge']
 const extended=[...fallFields,...trickFields]
-export const frameLengths=[15,fields.length,quizFields.length,fallFields.length,extended.length]
+const complete=[...extended,'finish']
+export const frameLengths=[15,fields.length,quizFields.length,fallFields.length,extended.length,complete.length]
 // Preserve the compact ground frame. Only jumping, recovering or recently
 // landed karts need the extra values, all in the same signed broadcast.
 function packetFields(c){
- if(c.jump>0||c.crash>0||c.award>0||c.lock)return extended
+ if(c.finish)return complete
+ if(c.jump>0||c.boostGap||c.crash>0||c.award>0||c.lock)return extended
  if(c.fall>0||c.merge>0)return fallFields
  return c.quiz>=0?quizFields:fields
 }
-export const pack=cars=>cars.map(c=>packetFields(c).map(k=>Math.round((c[k]??(k==='quiz'?-1:0))*100)))
-export const unpack=rows=>rows.map(row=>Object.fromEntries(extended.map((k,i)=>[k,(row[i]??(k==='quiz'?-100:0))/100])))
+const scale=k=>k==='finish'?1000000:100
+export const pack=cars=>cars.map(c=>packetFields(c).map(k=>Math.round((c[k]??(k==='quiz'?-1:0))*scale(k))))
+export const unpack=rows=>rows.map(row=>Object.fromEntries(complete.map((k,i)=>[k,(row[i]??(k==='quiz'?-100:0))/scale(k)])))

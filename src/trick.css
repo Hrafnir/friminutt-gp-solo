@@ -3,6 +3,8 @@
 #hud.gpNotifying .trickUI[data-mode=ramp] .trickPanel,#hud.trickAir>.gpResult{visibility:hidden}
 .trickUI{inset:0;pointer-events:none;--signal:var(--t)}
 .trickUI[data-mode=ramp]{--signal:#ffad54}
+.trickUI[data-mode=boost]{--signal:#ffdc44}
+.trickUI[data-mode=armed],.trickUI.precision[data-mode=ready]{--signal:#65ffae}
 .trickUI[data-mode=tilt],.trickUI[data-mode=crash]{--signal:#ff846a}
 .trickUI[data-mode=landed]{--signal:#ffda57}
 .trickPanel{
@@ -27,6 +29,19 @@
 .trickMeter i{display:block;height:100%;transform-origin:left;background:var(--signal)}
 .trickAir .trickMeter{display:block}
 .trickAir .trickPanel{padding-bottom:1em}
+.rollGauge{display:none}
+.trickAir .precision .trickPanel{padding-bottom:2.7em}
+.trickAir .precision .rollGauge{
+ display:flex;align-items:center;gap:.75em;position:absolute;left:1.25em;right:1.25em;bottom:.83em;
+ font-weight:900;transform:skew(7deg);font-size:.95em
+}
+.rollGauge div{position:relative;flex:1;height:.65em;border-radius:.25em;background:#495977}
+.rollGauge div::before,.rollGauge div::after,.rollGauge i{
+ content:'';position:absolute;top:0;bottom:0;transform:translateX(-50%)
+}
+.rollGauge div::before{left:var(--zone);width:var(--width);background:#65ffae;border-radius:.2em}
+.rollGauge div::after{left:50%;width:.15em;background:#a9b9cf}
+.rollGauge i{left:var(--needle);width:.35em;top:-.34em;bottom:-.34em;background:white;box-shadow:0 0 0 .12em #091528;z-index:1}
 .trickUI[data-mode=ramp] .trickValue{min-width:4.8em}
 .trickUI[data-mode=landed] svg{fill:#091528;stroke-width:1}
 .trickUI[data-mode=landed] .trickText{width:auto;min-width:13.5em;max-width:17em}
@@ -42,7 +57,7 @@
  border:1px solid #9cb7d480;box-shadow:0 .12em #91afc8;border-radius:.3em
 }
 .trickBrake .trickHint span:last-child kbd{background:#ffda57;box-shadow:0 .12em #df8a43;color:#091528}
-.trickUI:is([data-mode=landed],[data-mode=crash]) .trickHint{display:none}
+.trickUI:is([data-mode=landed],[data-mode=crash],[data-mode=boost],[data-mode=armed],.precision) .trickHint{display:none}
 @media(prefers-reduced-motion:no-preference) and (min-height:491px){
  .trickUI:is([data-mode=landed],[data-mode=crash]) .trickPanel{animation:trickPop .22s ease-out}
  @keyframes trickPop{from{transform:translateX(-50%) skew(-7deg) scale(.85)}60%{transform:translateX(-50%) skew(-7deg) scale(1.05)}}

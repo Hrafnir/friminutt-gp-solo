@@ -13,6 +13,11 @@ export function botKey(c,track,t){
   const diff=Math.atan2(dx*here.rx+dz*here.rz,dx*here.rz-dz*here.rx)-c.heading-c.turn*.025
   const steer=diff>.04?2:diff<-.04?1:0
   const style=(c.id+Math.round((t-c.airtime)*.2))%7
+  if(c.targetRoll){
+   if(c.airtime<.25+style*.08)return steer
+   const error=c.targetRoll+(style-3)*4-c.roll-c.spinR*.13
+   return steer|(error>2?64:error< -2?128:0)
+  }
   if(!style||c.airtime<.16)return steer
   const roll=style%2,twice=style>=5&&c.flight>2.28
   const angle=Math.abs(roll?c.roll:c.flip)
@@ -26,8 +31,15 @@ export function botKey(c,track,t){
  const ahead=9+c.v*(.13+.22*skill)
  const turnIn=track.frame(c.s+ahead*.48).k
  let line=(5.6-2.5*skill)*Math.sin(c.id*5+t*(.64+skill*.22))
+ let runUp=false,boostNow=false
  for(const pad of track.pads){
   const distance=gap(pad.s,c.s,track.len)
+  if((pad.boostGap||pad.targetRoll)&&distance>0&&distance<=pad.chargeAt){
+   line*=.28
+   runUp=true
+   boostNow=!!pad.boostGap&&distance<pad.armAt-4&&!c.boostGap&&!c.boost&&!(c.lock&16)
+   break
+  }
   if(distance>0&&distance<15+skill*22&&Math.sin(c.id*1.35+pad.s)<skill-.42){
    line=pad.x
    break
@@ -46,11 +58,12 @@ export function botKey(c,track,t){
  // Brake into tight turns. Skilled bots can also drift and boost on exit.
  const sharp=Math.max(Math.abs(turnIn),Math.abs(target.k))
  const limit=17+6*skill+10*clamp(1.45-sharp*55,0,1)
- if(c.v>limit&&(c.v*sharp>1.35||!c.boost))key|=4
+ if(boostNow)key|=16
+ else if(c.v>limit&&(c.v*sharp>1.35||!c.boost))key|=4
  else if(skill>.35&&Math.abs(turnIn)>.018){
   const slide=c.driftDir?c.driftDir*turnIn>0&&error*c.driftDir>-.11:key&&error*turnIn>0
   if(slide)key|=8
- }else if(c.energy>80-skill*32&&sharp<.01&&Math.abs(c.heading)<.25)key|=16
+ }else if(!runUp&&c.energy>80-skill*32&&sharp<.01&&Math.abs(c.heading)<.25)key|=16
  if(t>6&&c.energy>38&&Math.cos(c.id*9+t*(.65+skill*.12))>.987)key|=32
  controls.set(c,{key,time:t,next:t+.25-skill*.13})
  return key

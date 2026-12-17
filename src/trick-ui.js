@@ -1,14 +1,18 @@
 import {gap} from './race.js'
-import {evaluateTrick} from './tricks.js'
+import {evaluateTrick,rollTolerance} from './tricks.js'
 
 const icons={
  ramp:'M4 13l8-8 8 8M4 21l8-8 8 8',
+ boost:'M13 2L4 14h7l-1 8 10-12h-8z',
+ armed:'M3 12l6 6L21 6',
  ready:'M3 12l6 6L21 6',
  tilt:'M12 4v10M12 19v1',
  landed:'M12 2l3 6.4 7 .9-5.1 5 1.3 7-6.2-3.4-6.2 3.4 1.3-7-5.1-5 7-.9Z',
  crash:'M5 5l14 14M5 19L19 5'
 }
 const degrees=a=>Math.round(Math.abs(a))+'°'
+const rollKey=angle=>angle>0?'Q':'E'
+const rollAngle=angle=>(Math.abs(angle)<.5?'':angle>0?'← ':'→ ')+degrees(angle)
 const seconds=t=>Math.max(0,t).toFixed(1).replace('.',',')+' s'
 const write=(node,value)=>{if(node.textContent!==value)node.textContent=value}
 
@@ -37,6 +41,7 @@ export function createTrickHUD(hud,track){
    <svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg>
    <div class="trickText"><b></b><span></span></div>
    <div class="trickValue"><b></b><span></span></div>
+   <div class="rollGauge" aria-hidden="true">Q<div><i></i></div>E</div>
    <div class="trickMeter"><i></i></div>
   </div>
   <div class="trickHint">
@@ -47,6 +52,7 @@ export function createTrickHUD(hud,track){
   </div>`
  hud.append(ui)
  const icon=ui.querySelector('path'),bar=ui.querySelector('.trickMeter i')
+ const gauge=ui.querySelector('.rollGauge')
  const [title,detail,value,unit]=ui.querySelectorAll('.trickPanel b,.trickPanel span')
  function show(mode,heading,description,number,caption='',fraction=1,cue=false){
   if(mode!==ui.dataset.mode){
@@ -73,6 +79,8 @@ export function createTrickHUD(hud,track){
  }
  return (car,t)=>{
   if(t<0||car.fall>0||car.wait>0)return hide()
+  ui.classList.toggle('precision',!!(car.jump&&car.targetRoll))
+  if(car.crash>0&&car.targetRoll)return show('crash','Feil vinkel!','Hold '+rollKey(car.targetRoll)+' til grønt',seconds(car.crash),'igjen')
   if(car.crash>0)return show('crash','Krasj!','Land på hjulene',seconds(car.crash),'igjen')
   if(car.award>0){
    const {name,perfect}=evaluateTrick(car)
@@ -82,6 +90,20 @@ export function createTrickHUD(hud,track){
   if(car.jump>0&&car.flight>0){
    const {safe,perfect,reward}=evaluateTrick(car)
    const remaining=Math.max(0,car.flight-car.airtime)
+   if(car.targetRoll){
+    // The needle moves towards the key being held. The green zone is
+    // the actual acceptable roll range for a wheels-down landing.
+    const target=car.targetRoll,delta=target-car.roll
+    const cue=!safe?Math.abs(delta)<=rollTolerance?'Fullfør salto!':'Hold '+rollKey(delta)
+     :Math.abs(car.spinR)>18?'Slipp '+rollKey(car.spinR)+'!':perfect?'Perfekt vinkel!':'Riktig vinkel!'
+    gauge.style.setProperty('--zone',50-target/1.8+'%')
+    gauge.style.setProperty('--width',rollTolerance/0.9+'%')
+    gauge.style.setProperty('--needle',Math.min(100,Math.max(0,50-car.roll/1.8))+'%')
+    const angle=rollAngle(car.roll)+' · Mål '+rollAngle(target)
+    return show(safe?'ready':'tilt',cue,angle,seconds(remaining),'til landing',remaining/car.flight)
+   }
+   if(car.boostGap&&car.v*car.flight<car.boostGap)
+    return show('tilt','For kort!','Bruk ↑ før hoppet',seconds(remaining),'til fall',remaining/car.flight)
    const heading=!safe?'Hjulene ned!':perfect&&reward?'Perfekt vinkel!':'Klar for landing'
    return show(safe?'ready':'tilt',heading,rotation(car),seconds(remaining),
     'til landing',remaining/car.flight,brakeCue(car))
@@ -91,7 +113,19 @@ export function createTrickHUD(hud,track){
   if(speed>2&&t>.75){
    for(const pad of ramps){
     const d=gap(pad.s,car.s,track.len)
-    if(d<=0||d>Math.max(pad.length+12,speed*2.1))continue
+    const challenge=pad.boostGap||pad.targetRoll
+    if(d<=0||d>(challenge?pad.chargeAt:Math.max(pad.length+12,speed*2.1)))continue
+    if(pad.boostGap){
+     const dist=Math.ceil(d)+' m'
+     if(car.boostGap)return show('armed','Boost sikret!','Sikt rett over hullet',dist)
+     if(d>pad.armAt)return show('boost','Boosthopp','Gjør klar ↑ eller W',dist)
+     return show('boost',car.lock&16?'Slipp ↑ først!':'Trykk ↑ nå!','Boost over '+pad.boostGap+' m',dist)
+    }
+    if(pad.targetRoll){
+     ui.classList.add('precision')
+     return show('ramp','Skrålanding','Hold '+rollKey(pad.targetRoll)+' i lufta til grønt',Math.ceil(d)+' m',
+      degrees(pad.targetRoll)+(pad.targetRoll>0?' venstre':' høyre'))
+    }
     const dx=pad.x-car.x
     const direction=Math.abs(dx)<=pad.width/2?'':dx>0?' →':' ←'
     return show('ramp','Hopp'+direction,'Trykk når du er i lufta',Math.ceil(d)+' m')

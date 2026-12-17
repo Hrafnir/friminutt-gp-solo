@@ -3,6 +3,7 @@ import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeomet
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {tint,obstacle,clamp,jumpY,gap,HALF,rampHeight,driftLevel,fallDuration,pushCooldown,pushRadius} from './race.js'
 import {landmarks} from './landmarks.js'
+import {office,stuntBoards} from './office.js'
 import {rampRise} from './tracks.js'
 import {crashTime} from './tricks.js'
 import {gates,quizCount} from './quiz.js'
@@ -56,7 +57,21 @@ function roadMap(idx){
  let seed=454545
  const rand=()=>((seed=seed*16807%2147483647)/2147483647)
  const map=paint(1024,1024,(c,w,h)=>{
-  c.fillStyle=['#bd864b','#d69953','#465475'][idx];c.fillRect(0,0,w,h)
+  c.fillStyle=['#bd864b','#d69953','#465475','#166261'][idx];c.fillRect(0,0,w,h)
+  if(idx===3){
+   // Stitched leather, like a giant desk blotter.
+   for(let i=0;i<41000;i++){
+    c.fillStyle=i%2?'#16424145':'#ead7a418';c.fillRect(rand()*w,rand()*h,rand()*5+1,3)
+   }
+   for(const x of [68,950]){
+    c.fillStyle='#ffc779';c.fillRect(x,0,6,h)
+    for(let y=0;y<h;y+=32)c.fillRect(x+(x>500?-14:16),y,4,18)
+   }
+   c.fillStyle='#88dfce50'
+   for(const s of [-1,1]){
+    c.beginPath();c.moveTo(512,174);c.lineTo(512+s*122,268);c.lineTo(512+s*122,300);c.lineTo(512,206);c.fill()
+   }
+  }
   if(idx<2){
    const width=idx?64:256
    for(let x=0;x<w;x+=width){
@@ -73,11 +88,11 @@ function roadMap(idx){
   // Paint the curbs into the road itself. The last pixel is the fall line.
   for(const x of [0,976]){
    c.fillStyle='#fff9dd';c.fillRect(x,0,48,h)
-   c.fillStyle=['#ee3f1b','#057e9c','#ff6331'][idx]
+   c.fillStyle=['#ee3f1b','#057e9c','#ff6331','#e64422'][idx]
    for(let i=0;i<4;i++)c.fillRect(x,256*i,48,128)
   }
   for(const x of [52,964]){c.fillStyle='#fffce9';c.fillRect(x,0,8,h)}
-  for(const x of [85,934]){c.fillStyle='#fffbdcaa';for(let i=0;i<4;i++)c.fillRect(x,256*i,5,120)}
+  if(idx!==3)for(const x of [85,934]){c.fillStyle='#fffbdcaa';for(let i=0;i<4;i++)c.fillRect(x,256*i,5,120)}
  })
  map.wrapT=T.RepeatWrapping;return map
 }
@@ -92,11 +107,27 @@ function orient(g,f,heading=0){
 }
 function surface(g,track,a,b,h,map,repeat,base=white,endH=h){
  const positions=[],uv=[],indices=[],steps=Math.ceil(track.len/1.7)
- for(let i=0;i<=steps;i++){
-  for(const j of [0,1]){
-   const f=track.frame(i/steps*track.len,j?b:a);positions.push(f.x,f.y+(j?endH:h),f.z);uv.push(j,i/steps*repeat)
+ const cuts=track.gaps?.flatMap(p=>[p.s,p.s+p.boostGap])
+ const rows=Array.from({length:steps+1},(_,i)=>i/steps*track.len)
+ if(cuts?.length){
+  rows.push(...cuts)
+  rows.sort((x,y)=>x-y)
+ }
+ // Subdivide the width too. On a twisting ramp a single diagonal can
+ // otherwise cut through the wheels, even at the centre of the road.
+ const n=track.index===3&&map?5:1
+ const withinGap=s=>track.gaps?.some(p=>s>p.s&&s<p.s+p.boostGap)
+ let prev
+ for(const s of rows){
+  if(s===prev||withinGap(s))continue
+  const connect=prev!==undefined&&!withinGap((prev+s)/2)
+  for(let i=0;i<=n;i++){
+   const u=i/n,f=track.frame(s,a+(b-a)*u)
+   positions.push(f.x,f.y+h+(endH-h)*u,f.z);uv.push(u,s/track.len*repeat)
+   const j=positions.length/3-1
+   if(connect&&i)indices.push(j-n-2,j-n-1,j-1,j-1,j-n-1,j)
   }
-  const j=i*2;if(i)indices.push(j-2,j-1,j,j,j-1,j+1)
+  prev=s
  }
  const geo=new T.BufferGeometry()
  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals()
@@ -115,10 +146,9 @@ function pencil(g,length,r){
 // u runs from the first painted mark to the lip, not along the sloping deck.
 function jumpArtwork(env,track){
  const goldInk='#ffbc24',mint=0x4dffeb
- const accent=[0xe24724,0x087ea3,0x7254db][track.index]
- const takeoff=paint(512,768,(c,w,h)=>{
+ const makeRamp=color=>paint(512,768,(c,w,h)=>{
   const wood=c.createLinearGradient(0,0,0,h)
-  wood.addColorStop(0,'#ffeca3');wood.addColorStop(.09,goldInk);wood.addColorStop(1,'#ed5017')
+  wood.addColorStop(0,'#ffeca3');wood.addColorStop(.09,goldInk);wood.addColorStop(1,color)
   c.fillStyle=wood;c.fillRect(0,0,w,h)
   for(let i=0;i<8;i++){
    c.fillStyle='#5a281c44';c.fillRect(i*64,0,2,h)
@@ -141,6 +171,8 @@ function jumpArtwork(env,track){
   }
   c.fillStyle='#fffeef';c.fillRect(0,0,w,19);c.fillRect(0,h-12,w,12)
  })
+ const takeoff=makeRamp('#ed5017')
+ const special=track.index===3?[makeRamp('#049eae'),makeRamp('#a41bdb')]:null
  // Open brackets mark a broad landing zone. Short and long jumps are both
  // legal, so this is a distance cue rather than a bullseye.
  const runway=paint(384,512,(c,w,h)=>{
@@ -174,10 +206,12 @@ function jumpArtwork(env,track){
  }
  for(const p of track.pads.filter(p=>p.jump)){
   const sides=[-1,1],half=p.width/2
+  const accent=p.targetRoll?0xb148e9:p.boostGap?0x02d5c6:[0xe24724,0x087ea3,0x7254db,0xb92f22][track.index]
   const deck=Array.from({length:29},(_,i)=>sides.map(d=>[
    p.s-p.length*(1-i/28),p.x+half*d,rampRise(p,i/28)
   ]))
-  strip(env,deck,new T.MeshBasicMaterial({map:takeoff,side:T.DoubleSide}))
+  const map=p.targetRoll?special[1]:p.boostGap?special[0]:takeoff
+  strip(env,deck,new T.MeshBasicMaterial({map,side:T.DoubleSide}))
   for(const d of sides){
    const edge=deck.map(row=>d===1?row[1]:row[0])
    const seam=(u,v)=>edge.map(([s,x,y])=>[u,v].map(q=>[s,x+.5*d*q,y*(1-q)]))
@@ -197,7 +231,8 @@ function jumpArtwork(env,track){
   const lip=deck[deck.length-1]
   const back=(u,v)=>[u,v].map(q=>lip.map(([s,x,y])=>[s,x,q*y]))
   strip(env,back(.89,0),navy);strip(env,back(1,.89),gold)
-  strip(env,Array.from({length:23},(_,i)=>sides.map(d=>[p.s+p.landing-13+i*1.2,d*8,.02])),
+  if(p.boostGap||p.targetRoll)stuntBoards({env,track,p,accent,strip,put,group,box,paint})
+  else strip(env,Array.from({length:23},(_,i)=>sides.map(d=>[p.s+p.landing-13+i*1.2,d*8,.02])),
    new T.MeshBasicMaterial({map:runway,transparent:true,depthWrite:false}))
 
   // A giant broken hoop high above each flight line gives the driver a
@@ -228,7 +263,7 @@ function buildScene(scene,track,shadow){
   const f=track.frame(s,x);return orient(group(root,f.x,f.y+y,f.z),f)
  }
  const base=idx===2?0x619481:idx?0xbb7742:0xdba466
- box(env,base,0,-1.2,0,560,2,398)
+ if(idx!==3)box(env,base,0,-1.2,0,560,2,398)
  surface(scene,track,-HALF,HALF,0,roadMap(idx),Math.round(L/18))
  surface(scene,track,-HALF,HALF,-1.05,null,1,navy)
  for(const side of [-1,1]){
@@ -252,6 +287,31 @@ function buildScene(scene,track,shadow){
   const mat=new T.MeshBasicMaterial({map:chevron})
   put(g,new T.PlaneGeometry(5.5,5),mat,0,.064,0,-PI/2)
  }
+ if(idx===3)office({scene,env,track,box,cyl,group,put,paint,sign,pencil,on})
+ else campus(scene,env,track,on)
+ const scenery=bake(env)
+ scenery.castShadow=true;scenery.receiveShadow=true
+ return track.hazards.map(h=>{
+  const g=on(h.s,0,0,scene),object=group(g)
+  if(!idx)pencil(object,4.7,.69)
+  if(idx===1){
+   sphere(object,0xf36521,0,0,0,1.99)
+   for(let i=0;i<3;i++)put(object,new T.TorusGeometry(2,.047,5,40),dark,0,0,0,i===0?PI/2:0,i===1?PI/2:0)
+  }
+  if(idx===2){
+   sphere(object,new T.MeshStandardMaterial({color:0x60c8ee,metalness:.15,roughness:.15,transparent:true,opacity:.8}),0,.03,0,1,4.2,.1,5)
+   for(let i=0;i<4;i++)box(object,0xcdf9ff,-1+i*.7,.14,-2+i*1.23,2,.02,.16)
+  }
+  bake(object)
+  const shade=put(g,new T.PlaneGeometry(7,5.3),shadow,0,.042,0,-PI/2)
+  return t=>{
+   const ob=obstacle(track,h,t);shade.position.x=ob.x;object.position.set(ob.x,ob.y,0)
+   if(idx===1)object.rotation.z=t*3
+  }
+ })
+}
+function campus(scene,env,track,on){
+ const idx=track.index,L=track.len
  landmarks({env,track,box,cyl,group,sign,pencil,on})
  // Scenic landmarks around the lap.
  for(let i=0;i<32;i++){
@@ -336,26 +396,6 @@ function buildScene(scene,track,shadow){
   }
   sphere(env,new T.MeshBasicMaterial({color:0xffe89a}),230,57,28,23)
  }
- const scenery=bake(env)
- scenery.castShadow=true;scenery.receiveShadow=true
- return track.hazards.map(h=>{
-  const g=on(h.s,0,0,scene),object=group(g)
-  if(!idx)pencil(object,4.7,.69)
-  if(idx===1){
-   sphere(object,0xf36521,0,0,0,1.99)
-   for(let i=0;i<3;i++)put(object,new T.TorusGeometry(2,.047,5,40),dark,0,0,0,i===0?PI/2:0,i===1?PI/2:0)
-  }
-  if(idx===2){
-   sphere(object,new T.MeshStandardMaterial({color:0x60c8ee,metalness:.15,roughness:.15,transparent:true,opacity:.8}),0,.03,0,1,4.2,.1,5)
-   for(let i=0;i<4;i++)box(object,0xcdf9ff,-1+i*.7,.14,-2+i*1.23,2,.02,.16)
-  }
-  bake(object)
-  const shade=put(g,new T.PlaneGeometry(7,5.3),shadow,0,.042,0,-PI/2)
-  return t=>{
-   const ob=obstacle(track,h,t);shade.position.x=ob.x;object.position.set(ob.x,ob.y,0)
-   if(idx===1)object.rotation.z=t*3
-  }
- })
 }
 
 // Both exhausts share a mesh. A hot white core tapers into a turquoise
@@ -461,13 +501,14 @@ function tumble(m,c,f,reduced){
 
 const rad=PI/180
 const axisEuler=new T.Euler(),zeroRotation=new T.Quaternion(),upAxis=V()
+const bankCorrection=new T.Quaternion(),zAxis=V(0,0,1)
 // The chassis pivots near the driver's hips, independently of the shadow,
 // camera and direction of travel. Roll around local Z after pitching so that
 // the up-vector is the same one used in the physics landing test.
 function pose(m,c,ramp,slope,t,reduced){
  const air=jumpY(c),body=m.body,hit=c.crash>0
  const height=air+ramp,bank=m.root.rotation.z
- const stunt=air>0&&(c.flip||c.roll)
+ const stunt=air>0&&(c.flip||c.roll||c.targetRoll)
  const suspension=.018+.01*Math.sin(t*31+c.id)-.115*Math.sin(PI*c.land/.28)
  body.scale.setScalar(1)
  body.position.set(0,height,0).applyQuaternion(m.root.quaternion.clone().invert())
@@ -481,6 +522,9 @@ function pose(m,c,ramp,slope,t,reduced){
  if(!stunt&&!hit&&!(c.award>0&&c.land>0))return
  const flip=c.flip*rad,roll=c.roll*rad
  body.quaternion.setFromEuler(axisEuler.set(flip,0,roll,'XYZ'))
+ // On the angled landings the *road* rotates under the kart. Cancel the
+ // parent's bank before applying the driver's world-space rotation.
+ if(c.targetRoll)body.quaternion.premultiply(bankCorrection.setFromAxisAngle(zAxis,-bank))
  let rebound=0
  if(hit){
   const u=clamp(1-c.crash/crashTime,0,1),end=ease(u,.25,.88)
@@ -611,7 +655,7 @@ function pushFX(scene,track,capacity,reduced){
   let n=0
   for(const car of list){
    const age=pushCooldown-car.cool
-   if(!car.active||car.wait||!(age>=0&&age<.55)){anchors.delete(car.id);continue}
+   if(!car.active||car.wait||car.finish>0||!(age>=0&&age<.55)){anchors.delete(car.id);continue}
    if(Math.abs(gap(car.s,player.s,track.len))>65)continue
    // A remote activation can first arrive partway through the animation.
    if(!anchors.has(car.id))anchors.set(car.id,{
@@ -763,14 +807,16 @@ export function renderer(canvas){
  }
  function load(route,ids,withQuiz=false){
   clear();track=route;scene=new T.Scene()
-  const sky=[0xffe4bc,0xd2edfc,0xfab6a1][track.index]
-  scene.background=new T.Color(sky);scene.fog=new T.FogExp2(sky,track.index===2?.005:.004)
-  scene.add(new T.HemisphereLight(0xe7f6ff,0xb6baff,1.43))
-  const sun=new T.DirectionalLight(track.index===2?0xffbc8d:0xffefd4,2.8)
+  const isOffice=track.index===3
+  const sky=[0xffe4bc,0xd2edfc,0xfab6a1,0xffdeb0][track.index]
+  scene.background=new T.Color(sky);scene.fog=new T.FogExp2(sky,isOffice?.0031:track.index===2?.005:.004)
+  scene.add(new T.HemisphereLight(0xe7f6ff,isOffice?0xffbc97:0xb6baff,isOffice?1.75:1.43))
+  const sun=new T.DirectionalLight(track.index===2?0xffbc8d:isOffice?0xffdeae:0xffefd4,2.8)
   sun.position.set(-156,205,110);scene.add(sun)
   gl.shadowMap.enabled=true;gl.shadowMap.type=T.PCFShadowMap;gl.shadowMap.autoUpdate=false
   sun.castShadow=true;sun.shadow.mapSize.set(2048,2048)
   Object.assign(sun.shadow.camera,{left:-240,right:240,top:200,bottom:-200,near:2,far:550})
+  if(isOffice)Object.assign(sun.shadow.camera,{left:-288,right:288,top:255,bottom:-255,far:625})
   sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.18;sun.shadow.bias=-.00015
   gl.shadowMap.needsUpdate=true
   const shadow=new T.MeshBasicMaterial({transparent:true,depthWrite:false,map:paint(128,128,c=>{
@@ -815,7 +861,7 @@ export function renderer(canvas){
   // Stunts use the chase view so the horizon stays level. Ease the
   // camera forward over the helmet after landing in seat mode.
   const jump=jumpY(c),crashed=c.crash>0
-  const stunt=jump>0&&!!(c.flip||c.roll||rig?.stunt)
+  const stunt=jump>0&&!!(c.flip||c.roll||c.targetRoll||rig?.stunt)
   const driver=firstPerson&&!c.fall&&!stunt&&!crashed
   const returning=driver&&rig?.returning
   const seat=driver?(returning&&!reduced?ease(now-rig.returning,110,490):1):0
@@ -827,7 +873,7 @@ export function renderer(canvas){
   for(const o of list){
    const m=cars.get(o.id);if(!m)continue
    const d=gap(o.s,c.s,track.len)
-   m.root.visible=(seat>.83?o.id!==player&&Math.abs(d)<152:d>-1.65&&d<152)&&(o.active||t<.45||o.id===player)&&(!o.wait||o.id===player)
+   m.root.visible=(seat>.83?o.id!==player&&Math.abs(d)<152:d>-1.65&&d<152)&&(o.active||t<.45||o.id===player)&&(!o.wait||o.id===player)&&(!(o.finish>0)||o.id===player)
    if(!m.root.visible)continue
    const f=track.frame(o.s,o.x)
    m.root.position.set(f.x,f.y,f.z)
@@ -836,7 +882,7 @@ export function renderer(canvas){
    const ramp=rampHeight(track,o),height=jumpY(o)+ramp
    const slope=ramp?Math.atan((ramp-rampHeight(track,{s:o.s-.35,x:o.x,jump:0}))/.35):0
    pose(m,o,ramp,slope,t,reduced)
-   m.shade.visible=!ramp
+   m.shade.visible=!ramp&&!(o.jump>0&&o.boostGap)
    m.shade.scale.setScalar(1+Math.min(.75,height*.035))
    m.jet.visible=o.boost>.01&&!o.jump&&!o.crash
    if(m.jet.visible&&!reduced)m.jet.scale.z=.85+o.v*.007+.085*Math.sin(47*t+o.id)
@@ -876,7 +922,7 @@ export function renderer(canvas){
   const ramp=rampHeight(track,c),lift=jump+ramp
   const rampTilt=ramp?Math.atan((ramp-rampHeight(track,{s:c.s-.5,x:c.x,jump:0}))/.5):0
   const high=ease(lift,1,19),rise=clamp(c.vy/25,-1,1)
-  damp('lean',reduced?0:(Math.atan(bank)*.38+c.turn*.037)*(1-high),6)
+  damp('lean',reduced||jump&&c.targetRoll?0:(Math.atan(bank)*.38+c.turn*.037)*(1-high),6)
   damp('sky',ease(lift,0,6),13)
   damp('lift',lift,24)
   damp('pitch',grade*.62+(ground(6)-here.y)/6*.38,13)
@@ -898,7 +944,7 @@ export function renderer(canvas){
   camera.position.set(here.x-behind*dx,eye,here.z-behind*dz)
   if(falling){
    const side=Math.sign(c.x),down=Math.min(7,elapsed*elapsed*7)
-   const edge=track.frame(c.s+3,side*(HALF+3))
+   const edge=track.frame(c.s+3,c.boostGap?c.x:side*(HALF+3))
    const aim=V(here.x+lead*dx,eyeY,here.z+lead*dz)
    aim.lerp(V(edge.x,Math.max(.3,here.y+1.25-down),edge.z),lookDown)
    camera.lookAt(aim)

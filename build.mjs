@@ -18,7 +18,7 @@ await writeFile('index.html',`<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#0a1222">
-<meta name="description" content="Kjør skolecupen mot elleve robotførere på tre baner i 3D.">
+<meta name="description" content="Kjør skolecupen mot elleve robotførere på fire baner i 3D.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1424'/%3E%3Cpath stroke='%23ff802a' stroke-width='4' d='M6 25L12 7 M13 25L19 7 M20 25L26 7'/%3E%3C/svg%3E">
 <title>Friminutt GP · Enspiller</title>
 <style>${style}\n${quiz}\n${solo}\n${camera}\n${trick}\n${school}\n${power}</style>

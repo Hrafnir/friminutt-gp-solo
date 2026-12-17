@@ -2,17 +2,19 @@
 // normal wheels-down pose. Neither axis changes the player's travel heading.
 const rad=Math.PI/180
 export const crashTime=1.4
-export const trickFields=['flip','roll','spinF','spinR','airtime','flight','crash','award','reward','lock']
+export const rollTolerance=24
+export const trickFields=['flip','roll','spinF','spinR','airtime','flight','crash','award','reward','lock','targetRoll','boostGap']
 export const neutral=Object.fromEntries(trickFields.map(k=>[k,0]))
 const shared=4|8|16|32
 const named=(n,word)=>n>2?n+' × '+word:n===2?'Dobbel '+word:word
 
 export function evaluateTrick(c){
- const f=c.flip||0,r=c.roll||0
+ const f=c.flip||0,r=c.roll||0,target=c.targetRoll||0
  // Dot the rotated up axis with the track normal. Two half turns are a
  // legitimate wheels-down landing (a half twist), even on a banked curve.
- const tilt=Math.acos(Math.cos(f*rad)*Math.cos(r*rad))/rad
- const safe=tilt<=40.00001,perfect=tilt<=13.00001
+ const dot=Math.cos(f*rad)*Math.cos(r*rad)*Math.cos(target*rad)+Math.sin(r*rad)*Math.sin(target*rad)
+ const tilt=Math.acos(Math.max(-1,Math.min(1,dot)))/rad
+ const safe=tilt<=(target?rollTolerance:40)+.00001,perfect=tilt<=(target?9:13)+.00001
  const half=Math.cos(f*rad)<0&&Math.cos(r*rad)<0
  const count=a=>Math.max(0,Math.round((Math.abs(a)-(half?180:0))/360))
  const flips=count(f),rolls=count(r),turns=flips+rolls+Number(half)
@@ -21,15 +23,18 @@ export function evaluateTrick(c){
  if(flips)moves.push(named(flips,f>0?'baklengssalto':'forlengssalto'))
  if(rolls)moves.push(named(rolls,'rull '+(r>0?'venstre':'høyre')))
  if(half)moves.push('halvskru')
+ if(target)moves.push('skrålanding')
  const label=moves.join(' + ')
- const reward=turns&&safe?Math.min(4,Math.round((1.2+.85*(turns-1)+(mixed?.65:0)+(perfect?.45:0))*100)/100):0
+ const base=turns?1.2+.85*(turns-1)+(mixed?.65:0):0
+ const reward=(turns||target)&&safe?Math.min(4,Math.round((base+(target?.6:0)+(perfect?.45:0))*100)/100):0
  return {tilt,safe,perfect,flips,rolls,reward,name:label.charAt(0).toUpperCase()+label.slice(1)}
 }
 
 export function takeOff(c,pad,ground,landing,key,gravity){
  // Solve the vertical launch speed for a ballistic arc through the landing
  // slope. The actual collision uses the road at each step, not a timer.
- Object.assign(c,neutral,{lock:key&shared,flight:pad.flight,jump:pad.height,land:0})
+ Object.assign(c,neutral,{lock:key&shared,flight:pad.flight,jump:pad.height,land:0,
+  targetRoll:pad.targetRoll||0,boostGap:pad.boostGap||0})
  c.vy=(landing.y-ground.y-c.jump)/pad.flight+gravity*pad.flight/2
  c.drift=0;c.driftDir=0
 }
@@ -48,12 +53,15 @@ export function rotateTrick(c,key,dt){
   if(Math.abs(c[w])<.02)c[w]=0
  }
  rate('flip','spinF',f*378*power)
- rate('roll','spinR',r*432*power)
+ // Precision roll on twisted landings. Releasing after half a second
+ // yields about 45 degrees. Neither release nor braking chooses an angle.
+ rate('roll','spinR',r*(c.targetRoll?86:432)*power)
  c.airtime+=dt
 }
 
 export function touchDown(c,key){
  const {safe,reward}=evaluateTrick(c)
+ c.boostGap=0
  c.jump=0;c.vy=0;c.spinF=0;c.spinR=0;c.airtime=0;c.flight=0
  c.lock=key&shared
  if(!safe){
@@ -76,6 +84,6 @@ export function recover(c,dt){
  if(c.crash<1e-8){
   // Keep the spot and direction of travel. The wheels recover at low
   // speed and briefly allow other racers to pass through the kart.
-  c.crash=0;c.flip=c.roll=0;c.v=14;c.u=c.v*Math.sin(c.heading);c.merge=.9
+  c.crash=0;c.flip=c.roll=c.targetRoll=0;c.v=14;c.u=c.v*Math.sin(c.heading);c.merge=.9
  }
 }

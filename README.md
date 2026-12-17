@@ -2,7 +2,7 @@
 
 **[Spill i nettleseren](https://hrafnir.github.io/friminutt-gp-solo/)**
 
-Kjør skolecupen mot elleve robotførere. Hvert løp tar tre minutter. Velg **Start cup** for å konkurrere om sammenlagtseieren på alle tre banene, eller velg **Enkeltløp** for å kjøre én bane.
+Kjør skolecupen mot elleve robotførere. Velg **Start cup** for å kjøre alle fire banene med henholdsvis 4, 3, 4 og 3 runder. Velg **Enkeltløp** for å velge bane og 1–9 runder. Tiden er et anslag. Først over målstreken etter siste runde vinner. Du får alltid kjøre ferdig, og personlige tidsrekorder lagres for hver kombinasjon av bane og rundetall.
 
 Bilen gir gass selv. Styr med ← og →, brems med ↓ og bruk ↑ for å få ekstra fart. Hold mellomrom i svingen og slipp når sladden er ladet. Trykk Shift når Dytt lyser oransje. Trykk Esc for pause.
 
@@ -20,6 +20,13 @@ Hver elev kjører sitt eget løp. Du trenger ingen konto, spillkode eller felles
 - **Shift** dytter alle sårbare biler innen 14 meter unna. Knappen lyser oransje og viser antallet. Et treff koster 15 totalt og gir fem sekunder ventetid. Bom er gratis. Bilene er beskyttet de første to sekundene, i lufta, under quiz og ved retur etter uhell.
 - Du kan også klikke på knappene. Bruk **Lyd på** for å dempe motor, vind og andre lydeffekter.
 
+## Rektors kontor
+
+Her kjører dere mellom kjempestore bøker, en kaffekopp og en skrivebordslampe. Seks hopp per runde gir to vanlige trikshopp, to boosthopp og to skrålandinger.
+
+- **Turkis** betyr hull i banen. Sikt rett fram. Trykk **↑ eller W** når meldingen «Trykk ↑ nå!» vises før hoppet. Hvis måleren er tom, får du nok energi til én boost i tilløpet. Bommer du på hoppet, faller du i to sekunder og settes ned på den andre siden.
+- **Lilla** betyr skrålanding. Hold **Q** for venstre eller **E** for høyre i omtrent et halvt sekund i lufta. Slipp når måleren viser grønt. Banen heller 45°. En landing inntil 24° fra vinkelen er trygg, og inntil 9° er perfekt. Feil vinkel gir 1,4 sekunder stopp.
+
 ## Hopptrening
 
 Velg **Hopptrening** for å prøve den største rampen i skolegården. Etter hver landing får du et nytt forsøk. Trykk R for å starte tilløpet på nytt. Prøv å lande ett triks, en dobbel og en kombinasjon av salto og rull.
@@ -28,7 +35,7 @@ Velg **Hopptrening** for å prøve den største rampen i skolegården. Etter hve
 2. Hold ↑ eller ↓ for salto forlengs eller baklengs. Q og E ruller bilen til venstre og høyre. Du styrer fortsatt med ← og →.
 3. Slipp litt før 360° eller bruk mellomrom for å bremse rotasjonen. Du må selv vende hjulene ned. Førerkameraet viser bilen utenfra under triks.
 
-Hver landing innen 40° fra oppreist er trygg, og innen 13° er den perfekt. Én rotasjon gir 1,2 sekunder boost, hver ekstra gir 0,85. En kombinasjon gir 0,65 ekstra, en perfekt landing gir 0,45 ekstra. Maksimum er fire sekunder. To halve rotasjoner på hver sin akse gir en halvskru. Ved krasj stopper bilen i 1,4 sekunder. Du kan også hoppe uten å trikse.
+På vanlige hopp er en landing innen 40° fra oppreist trygg, og innen 13° er den perfekt. Én rotasjon gir 1,2 sekunder boost, hver ekstra gir 0,85. En kombinasjon gir 0,65 ekstra, en perfekt landing gir 0,45 ekstra. Maksimum er fire sekunder. To halve rotasjoner på hver sin akse gir en halvskru. Ved krasj stopper bilen i 1,4 sekunder. Du kan også hoppe uten å trikse.
 
 ## Spill uten internett
 

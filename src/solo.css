@@ -89,3 +89,18 @@ kbd{display:inline-block;min-width:1.8em;margin-right:2px;text-align:center;back
  .start:has(.gpLanguages) h1{font-size:56px}
  .start footer{display:none}
 }
+
+.panel:has(.tracks){width:min(730px,96vw)}
+.raceChoice{display:grid;grid-template-columns:1fr 219px;align-items:center;gap:15px;background:#0b182b;border-radius:14px;padding-right:16px}
+.raceChoice button{padding:14px;gap:12px;min-height:92px}
+.raceChoice svg{width:24%;max-height:64px}
+.raceChoice .select{background:#17273d;font-size:14px;min-height:44px}
+.raceChoice small{font-size:11px;letter-spacing:.04em}
+@media(max-width:670px){
+ .raceChoice{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:0}
+ .raceChoice button{min-height:65px}
+ .raceChoice svg{max-height:50px}
+ .raceChoice .select{margin:0 10px 8px;min-height:35px}
+}
+#hud .timer{white-space:nowrap;font-size:clamp(21px,2.5vw,53px);font-variant-numeric:tabular-nums;padding:.36em .7em}
+@media(max-width:760px){#hud .timer{font-size:19px;top:11vh}}

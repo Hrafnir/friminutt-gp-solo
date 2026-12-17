@@ -1,3 +1,4 @@
+import {defaultLaps,estimate,approx,lapText,finishTime} from './laps.js'
 import {bits,course,tint,tracks,boostCost,pushCost,pushRadius,pushCooldown} from './race.js'
 import {createCup,jumpSchool} from './cup.js'
 import {mountLanguage} from './quiz-ui.js'
@@ -32,7 +33,9 @@ const keys=`<div class="instructions">
  <div><kbd>↑ / ↓</kbd> Salto forlengs eller baklengs</div>
  <div><kbd>Q / E</kbd> Rull til venstre eller høyre</div>
  <div><kbd>Mellomrom</kbd> Brems rotasjonen</div>
- <p>Vent til du er i lufta. Hold en tast og slipp like før 360°. Brems rotasjonen når hjulene peker ned. Prøv to runder eller kombiner salto og rull for mer boost. En perfekt landing gir ekstra fart.</p></div>`
+ <p>Vent til du er i lufta. Hold en tast og slipp like før 360°. Brems rotasjonen når hjulene peker ned. Prøv to runder eller kombiner salto og rull for mer boost. En perfekt landing gir ekstra fart.</p>
+ <h3 class="aqua">Rektors kontor</h3>
+ <p>Trykk ↑ når boostskiltet lyser ved et hull. På skråhoppene holder du Q eller E i lufta og slipper når vinkelen er grønn. Rett bilen inn før hoppet.</p></div>`
 function showTracks(){
  const items=tracks.map((track,i)=>{
   const road=course(i)
@@ -40,26 +43,30 @@ function showTracks(){
    const p=road.frame(road.len*n/160)
    return Math.round(p.x)+','+Math.round(p.z)
   }).join(' ')
-  return `<button data-track="${i}" style="--tint:${track.color}">
-  <svg viewBox="-220 -160 440 320" aria-hidden="true"><polygon points="${outline}" fill="none" stroke="currentColor" stroke-width="17" stroke-linejoin="round"/></svg>
-  <span><small>0${i+1} · ${track.place} · ${road.pads.filter(p=>p.jump).length} hopp</small>${track.name}</span><b>›</b></button>`
+  const count=defaultLaps(i,i===1)
+  const choices=Array.from({length:9},(_,j)=>`<option value="${j+1}" ${count===j+1?'selected':''}>${lapText(j+1)} · ${approx(estimate(i,j+1,i===1))}</option>`).join('')
+  return `<div class="raceChoice" style="--tint:${track.color}"><button data-track="${i}" aria-label="Kjør ${track.name}">
+  <svg viewBox="-225 -175 450 350" aria-hidden="true"><polygon points="${outline}" fill="none" stroke="currentColor" stroke-width="17" stroke-linejoin="round"/></svg>
+  <span><small>0${i+1} · ${track.place} · ${road.pads.filter(p=>p.jump).length} hopp</small>${track.name}</span><b>›</b></button>
+  <select class="select" aria-label="Antall runder på ${track.name}">${choices}</select></div>`
  }).join('')
  const modal=panel(`<div class="spread line"><h2>Velg bane</h2><button class="tool" id="back">Tilbake</button></div>
- <p>3 minutter · 11 robotførere</p><div class="tracks">${items}</div>`)
+ <p>Velg rundetall og trykk på banen for å kjøre.</p><div class="tracks">${items}</div>`)
  $('#back').onclick=()=>modal.close()
- modal.querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>{modal.close();start(+b.dataset.track)})
+ modal.querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>{modal.close();start(+b.dataset.track,+b.nextElementSibling.value)})
 }
 function home(){
  cup=null
- const best=Number(read('best'))
+ const best=Number(read('cup-laps'))
+ const duration=tracks.reduce((acc,_,i)=>acc+estimate(i,defaultLaps(i,i===1),i===1),0)
  app.innerHTML=`<div class="start">
  <header>${badge}<div class="action" id="preferences"><button class="tool" id="how">Slik spiller du</button></div></header>
  <section><div class="eyebrow">Enspiller &nbsp; / &nbsp; Skolecupen</div>
  <h1>Full <em>fart.</em><br>Friminutt!</h1>
- <p>Tre baner. Elleve rivaler.<br>Hvem vinner skolecupen?</p>
+ <p>Fire baner. Elleve rivaler.<br>Hvem vinner skolecupen?</p>
  <div id="choose"></div>
  <div class="action"><button id="cup" class="button">Start cup</button><button id="single" class="button secondary">Enkeltløp</button></div>
- <div class="duration">3 × 3 min${best>0?' · Rekord '+best+' p':''}
+ <div class="duration">4 løp · ${approx(duration)}${best>0?' · Rekord '+best+' p':''}
  <button id="jumps"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M3 13l9-8 9 8M3 21l9-8 9 8"/></svg>Hopptrening</button></div>
  </section>
  <footer><span><kbd>←</kbd> <kbd>→</kbd> Styr</span><span><kbd>↓</kbd> Brems</span><span><kbd>↑</kbd> Boost</span><span><kbd>Mellomrom</kbd> Sladd</span><span><kbd>Shift</kbd> Dytt</span></footer></div>`
@@ -73,7 +80,7 @@ function home(){
   $('#ok').onclick=()=>modal.close()
  }
 }
-function start(index){cup=createCup(index);begin()}
+function start(index,laps){cup=createCup(index,laps);begin()}
 function begin(){
  unlock();resetKeys();paused=null
  view=raceView(cup,language,pause,resetKeys,answer,()=>{stop();home()},retry,bit=>{buffered|=bit})
@@ -102,7 +109,7 @@ function pause(){
 function retry(){if(cup?.training){resetKeys();cup.retry()}}
 function advance(now){
  const t=(now-origin)/1000
- const target=Math.min(cup.seconds,Math.floor(t*60)/60)
+ const target=Math.floor(t*60)/60
  let input=[...held.values()].reduce((a,b)=>a|b,0)
  while(!cup.done&&cup.time<target){
   const attempt=cup.attempt
@@ -126,26 +133,30 @@ function run(now){
 function results(){
  const final=cup.no===cup.count,single=cup.count===1
  const place=cup.podium.indexOf(1)+1,points=cup.totals[1]
- const bestKey=single?'track-'+cup.idx:'best'
+ const bestKey=single?'time-'+cup.idx+'-'+cup.laps:'cup-laps'
  const best=Number(read(bestKey))||0
- const value=single?cup.result.find(c=>c.id===1).dist:points
- if(final&&value>best)save(bestKey,value)
+ const ownTime=cup.result.find(c=>c.id===1).finish
+ const value=single?ownTime:points
+ const improved=!best||(single?value<best:value>best)
+ const record=improved?value:best
+ if(final&&improved)save(bestKey,value)
  const winner=cup.players[cup.podium[0]-1].name
  const title=place===1?(final?'Du vant!':'Du leder!'):(final?winner+' vant!':winner+' leder')
  const rows=cup.podium.map((id,i)=>{
   const player=cup.players[id-1],r=cup.result.find(c=>c.id===id)
-  return `<li class="${id===1?'you':''}"><i>${i+1}.</i><b class="num" style="--paint:${tint(id)}">${id}</b>${player.name}<span>${single?r.dist+' m':'+'+r.gained}</span><strong>${cup.totals[id]} p</strong></li>`
+  return `<li class="${id===1?'you':''}"><i>${i+1}.</i><b class="num" style="--paint:${tint(id)}">${id}</b>${player.name}<span>${single?(r.finish?finishTime(r.finish):'Ikke i mål'):'+'+r.gained}</span><strong>${cup.totals[id]} p</strong></li>`
  }).join('')
  app.innerHTML=`<header>${badge}<button class="tool" id="menu">Til hovedmenyen</button></header>
- <section class="standings"><div class="eyebrow">${single?'Enkeltløp':'Løp '+cup.no+' av '+cup.count} &nbsp; / &nbsp; ${cup.track.name}</div>
+ <section class="standings"><div class="eyebrow">${single?'Enkeltløp':'Løp '+cup.no+' av '+cup.count} &nbsp; / &nbsp; ${cup.track.name} · ${lapText(cup.laps)}</div>
  <div class="summary"><div><h1>${title}</h1>
  <p>Din plassering${single?'':' sammenlagt'} er <b>${place}. plass</b> med ${points} poeng.</p>
+ <p>Din tid · <b>${finishTime(ownTime)}</b>${single?'':'　Løpsvinner · '+cup.players[cup.result[0].id-1].name}</p>
  ${cup.stats.best?`<p>${cup.stats.count} triks landet · ${cup.stats.perfect} perfekt<br>Beste triks　<b>${cup.stats.name} · +${String(cup.stats.best).replace('.',',')} s</b></p>`:''}</div>
  <button class="button" id="next">${final?(single?'Kjør igjen':'Ny cup'):'Start løp '+(cup.no+1)}</button></div>
- <div class="line spread"><h3>${single?'Resultater':'Sammenlagt'}</h3><b class="aqua">${final?(value>best&&best?'Ny rekord!':'Personlig rekord')+' · '+Math.max(best,value)+(single?' m':' poeng'):'Neste bane · '+tracks[cup.no].name}</b></div>
+ <div class="line spread"><h3>${single?'Resultater':'Sammenlagt'}</h3><b class="aqua">${final?(improved&&best?'Ny rekord!':'Personlig rekord')+' · '+(single?finishTime(record):record+' poeng'):'Neste bane · '+tracks[cup.no].name+' · '+lapText(defaultLaps(cup.no,cup.no===1))}</b></div>
  <ol>${rows}</ol></section>`
  $('#menu').onclick=home
- $('#next').onclick=()=>{if(final)start(single?cup.idx:null);else if(cup.next())begin()}
+ $('#next').onclick=()=>{if(final)start(single?cup.idx:null,cup.laps);else if(cup.next())begin()}
  if(final&&place<=3){
   const stream=document.createElement('div');stream.className='celebrate';stream.setAttribute('aria-hidden','true')
   stream.innerHTML=Array.from({length:76},(_,i)=>`<i style="left:${i*37%103}%;background:${tint(i+1)};animation-delay:${i*7%19/10}s"></i>`).join('')

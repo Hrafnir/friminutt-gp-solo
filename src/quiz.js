@@ -2,7 +2,7 @@ import {correct} from './questions.js'
 
 export const gates=[.26,.55]
 export const quizCount=6
-export const quizRace=room=>room.no===2&&!room.bonus
+export const quizRace=room=>room.no===2&&!room.bonus&&room.quiz!==false
 export const quizDuration=10
 export const quizBoost=4
 

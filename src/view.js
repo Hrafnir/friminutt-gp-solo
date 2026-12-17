@@ -1,3 +1,4 @@
+import {lapNumber} from './laps.js'
 import {mountSchool} from './school.js'
 import {mountPower} from './power-ui.js'
 import {tint,clock,ranking,gap,driftLevel} from './race.js'
@@ -18,7 +19,7 @@ export function raceView(room,language,pause,resetKeys,answer,exit,retry,press){
 
  app.innerHTML=`<canvas id="drive" aria-label="Kappløp i 3D"></canvas><div id="hud">
  <div class="labels"></div>
- <div class="chip position" id="pos"></div><div class="chip timer" id="timer">03:00</div>
+ <div class="chip position" id="pos"></div><div class="chip timer" id="timer"></div>
  <div class="hudBtn">${button('mute',isOn()?'Lyd på':'Lyd av','tool')} ${button('pause','Pause','tool')}${room.training?button('exit','Avslutt','tool'):''}</div>
  <canvas class="mini" aria-label="Banekart"></canvas><div class="center"></div><div class="fx"></div>
  <div class="charge" hidden><span></span><div><i></i></div></div>
@@ -51,18 +52,21 @@ function drive(cars,t,now){
   waiting=false;resetKeys();quizUI.hide(car.boost>2?'boost':'timeout')
  }
  if(room.training)updateSchool()
- else $('#timer').textContent=clock(Math.ceil(room.seconds-Math.max(0,t)))
+ else{
+  const lap=lapNumber(car.s,route.len,room.laps)
+  $('#timer').textContent='Runde '+lap+' / '+room.laps+' · '+clock(t)
+  $('#timer').style.color=lap===room.laps?'#68ffe4':'white'
+ }
  if(falling!==!!car.fall){
   falling=!!car.fall;resetKeys()
   $('.offtrack').hidden=!falling
  }
- if(falling)$('.offtrack small').textContent='Tilbake om '+Math.ceil(car.fall-1e-8)+' s'
+ if(falling)$('.offtrack small').textContent=(car.boostGap?'For kort! Bruk ↑ på rampen. ':'')+'Tilbake om '+Math.ceil(car.fall-1e-8)+' s'
  world?.draw(cars,id,t,now,firstPerson);layer(cars,[id]);sound(car.wait||falling||t<0?null:car,cars,route.len)
  if(!room.training)$('#pos').innerHTML=(ranking(cars).indexOf(car)+1)+' <span>/ '+cars.length+'</span>'
  powerPanel(car,cars,t)
  $('.center').textContent=room.training?(t<0?'KLAR?':''):t<0?Math.min(3,Math.ceil(-t)):t<.76?'KJØR!':''
  $('.center').style.color=t>=0?'#68ffe4':'white'
- $('#timer').style.color=t>room.seconds-10?'#ffab61':'white'
  const fx=$('.fx')
  const trick=trickPanel(car,room.training&&t>=0?t+1:t)
  const label=trick?'':car.hit?'TRUFFET!':car.boost?'BOOST':car.draft?'DRAGSUG':''
@@ -80,7 +84,7 @@ function drive(cars,t,now){
  if(world&&now-lastLabel>70){
   lastLabel=now
   const spots=[]
-  $('.labels').innerHTML=cars.filter(o=>!o.fall&&!o.wait&&o.id!==id&&gap(o.s,car.s,route.len)>0&&gap(o.s,car.s,route.len)<39)
+  $('.labels').innerHTML=cars.filter(o=>!o.finish&&!o.fall&&!o.wait&&o.id!==id&&gap(o.s,car.s,route.len)>0&&gap(o.s,car.s,route.len)<39)
   .sort((a,b)=>a.s-b.s).slice(0,6).map(o=>{
    const p=world.project(o)
    if(!p||spots.some(s=>Math.abs(s[0]-p[0])<10&&Math.abs(s[1]-p[1])<5))return ''

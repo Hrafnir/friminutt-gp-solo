@@ -7,7 +7,9 @@ export const tracks=[
  {name:'Dødball deluxe',place:'Gymsalen',desc:'Tre hopp over parketten. Unngå basketballene!',color:'#38e5d2',
   points:[[-51,118],[51,118],[121,118],[160,77],[160,-23],[160,-116],[140,-145],[92,-132],[76,-30],[17,-25],[-42,-20],[-66,-112],[-125,-112],[-158,-84],[-159,7],[-160,100],[-108,118]]},
  {name:'Siste friminutt',place:'Skolegården',desc:'Fire hopp og et svev på over to sekunder!',color:'#b39bff',
-  points:[[-32,128],[55,128],[137,128],[165,85],[181,-3],[197,-91],[153,-126],[85,-126],[5,-126],[-54,-126],[-89,-66],[-145,-105],[-190,-87],[-190,5],[-190,108],[-107,128]]}
+  points:[[-32,128],[55,128],[137,128],[165,85],[181,-3],[197,-91],[153,-126],[85,-126],[5,-126],[-54,-126],[-89,-66],[-145,-105],[-190,-87],[-190,5],[-190,108],[-107,128]]},
+ {name:'Rektors kontor',place:'Administrasjonen',desc:'Seks hopp! Bruk ↑ over hullene og Q eller E på skrålandingene.',color:'#ffcb4f',
+  points:[[-98,153],[6,153],[91,153],[194,153],[194,48],[114,48],[-5,48],[-106,48],[-106,-53],[-5,-53],[114,-53],[194,-53],[194,-158],[113,-158],[-23,-158],[-115,-158],[-194,-158],[-194,-64],[-194,56],[-194,153]]}
 ]
 export const HALF=10.5
 export const gap=(a,b,len)=>mod(a-b+len*.5,len)-len*.5
@@ -16,7 +18,9 @@ export const gap=(a,b,len)=>mod(a-b+len*.5,len)-len*.5
 const profiles=[
  [[0,3],[.046,3],[.177,17],[.302,5],[.452,30],[.708,3],[.802,10],[.92,3],[1,3]],
  [[0,3],[.045,3],[.158,19],[.222,16],[.268,16],[.405,4],[.526,20],[.614,6],[.755,32],[.923,3],[1,3]],
- [[0,3],[.04,3],[.175,34],[.341,6],[.407,20],[.569,3],[.652,13],[.774,37],[.928,3],[1,3]]
+ [[0,3],[.04,3],[.175,34],[.341,6],[.407,20],[.569,3],[.652,13],[.774,37],[.928,3],[1,3]],
+ [[0,3],[.016,3],[.06,15],[.117,15],[.184,34],[.264,6],[.365,24],[.418,18],
+  [.456,22],[.514,22],[.555,12],[.648,28],[.714,28],[.81,8],[.855,21],[.913,21],[.98,3],[1,3]]
 ]
 function heightAt(index,r){
  const nodes=profiles[index]
@@ -35,6 +39,10 @@ function heightAt(index,r){
 function ramp(s,x,width,length,height,flight){
  return {jump:true,s,x,width,length,height,flight,landing:32*flight}
 }
+function officeRamp(s,length,height,flight,boostGap=0,targetRoll=0){
+ return {...ramp(s,0,HALF*2,length,height,flight),boostGap,targetRoll,chargeAt:72,armAt:54,
+  landing:(boostGap?38:32)*flight}
+}
 const layouts=[
  {
   jumps:[ramp(42,0,18,17,4,1.88),ramp(506,0,15,21,5.8,2.3)],
@@ -52,8 +60,23 @@ const layouts=[
    ramp(509,0,16,24,6.8,2.55),ramp(873,1.5,13,20,5.3,2.04)],
   boosts:[[220,3],[461,-3],[705,4],[781,-4],[1075,0]],
   obstacles:[180,417,657,751,821,1037,1115]
+ },
+ {
+  // The full width is usable. Both gaps are too long to coast over at
+  // 32 m/s. Each straight continues beyond even a boosted touchdown.
+  jumps:[officeRamp(114,30,7.6,2.32,80),officeRamp(540,18,4.4,1.85),
+   officeRamp(850,24,6.6,2.4,0,45),officeRamp(1220,32,8,2.55,88),
+   officeRamp(1360,20,5.1,1.98),officeRamp(1600,24,6.6,2.4,0,-45)],
+  boosts:[[441,0],[787,3],[1510,-3]],obstacles:[]
  }
 ]
+// Ease the deck into the landing angle before even the slowest kart
+// touches down. Leave room for the far edge, then unwind into the bend.
+function landingBank(s,pad){
+ const d=s-pad.s
+ const u=clamp(Math.min((d-9)/44,(144-d)/42),0,1)
+ return Math.tan(Math.PI/180*pad.targetRoll*u*u*(3-2*u))
+}
 export const rampRise=(pad,u)=>pad.height*u*u
 export function rampHeight(track,c){
  if(c.jump>0)return 0
@@ -95,8 +118,10 @@ export function course(index) {
   const a=at(i-8),b=at(i+8)
   return {x:v.x,z:v.z,rx:-tangent.z,rz:tangent.x,k:((a.x+b.x-2*v.x)*-tangent.z+(a.z+b.z-2*v.z)*tangent.x)/16}
  })
- const peakPositions=[[.177,.452],[.158,.755],[.175,.407]][index]
+ const peakPositions=[[.177,.452],[.158,.755],[.175,.407],[]][index]
  const peaks=peakPositions.map(r=>r*len)
+ const {jumps,boosts,obstacles}=layouts[index]
+ const twists=jumps.filter(p=>p.targetRoll)
  // Bank towards the apex. Spread transitions over several car lengths so
  // the outer edge and the driver's horizon don't snap at an S-bend.
  const sample=i=>table[mod(i,N)]
@@ -104,7 +129,8 @@ export function course(index) {
   v.y=heightAt(index,i/N)
   let curve=0
   for(let j=-36;j<=36;j+=2)curve+=sample(i+j).k*(38-Math.abs(j))
-  v.bank=-Math.tanh(curve/722*36)*[.14,.20,.22][index]
+  v.bank=-Math.tanh(curve/722*36)*[.14,.20,.22,.19][index]
+  for(const pad of twists)v.bank+=landingBank(i*len/N,pad)
  }
  for(const [i,v] of table.entries()){
   v.grade=(sample(i+3).y-sample(i-3).y)*N/(6*len)
@@ -117,8 +143,14 @@ export function course(index) {
   const grade=(a.grade+(b.grade-a.grade)*f+x*(a.twist+(b.twist-a.twist)*f))/Math.max(.55,1-k*x)
   return {x:a.x+(b.x-a.x)*f+x*rx,z:a.z+(b.z-a.z)*f+x*rz,y:a.y+(b.y-a.y)*f+bank*x,rx,rz,k,bank,grade}
  }
- const {jumps,boosts,obstacles}=layouts[index]
+ const gaps=jumps.filter(p=>p.boostGap)
+ function gapAt(s){
+  return gaps.find(p=>{
+   const d=gap(s,p.s,len)
+   return d>0&&d<p.boostGap
+  })
+ }
  const pads=[...jumps,...boosts.map(([s,x])=>({s,x,jump:false}))].sort((a,b)=>a.s-b.s)
  const hazards=obstacles.map((s,i)=>({s,i}))
- return cache[index]={...config,index,line,len,frame,pads,hazards,peaks}
+ return cache[index]={...config,index,line,len,frame,pads,hazards,peaks,gaps,gapAt}
 }
